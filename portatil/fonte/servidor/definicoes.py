@@ -47,6 +47,7 @@ _MARCADOR = "printpilot-definicoes"
 _CAMPOS_ASSISTENTE = (
     "concluido", "impressora", "impressora_id", "marca", "marca_id", "backend", "slicer",
     "perfil_id", "bico_mm", "slicer_exe", "slicers_exe", "verificar_atualizacoes",
+    "abrir_no_slicer",
     "tema", "cor_destaque", "criado_em", "atualizado_em",
 )
 _MARCA_EXE = re.compile(r"^[a-z][a-z0-9_-]{1,32}$")
@@ -101,6 +102,8 @@ def _assistente_publico(dados: Path) -> dict:
             saida[k] = str(v or "").strip() if isinstance(v, str) else ""
         elif k == "verificar_atualizacoes":
             saida[k] = bool(v)
+        elif k == "abrir_no_slicer":
+            saida[k] = bool(v)
         elif k == "concluido":
             saida[k] = bool(v)
         elif isinstance(v, (str, int, float, bool)) or v is None:
@@ -134,6 +137,13 @@ def exportar_definicoes(destino: str | Path | None = None, *, nome: str | None =
         regras_texto = regras_path.read_text(encoding="utf-8-sig") if regras_path.is_file() else ""
     except OSError:
         regras_texto = ""
+    # v0.9.2 Fase 3: predefinições rápidas de 1 clique. Ficam numa secção
+    # própria no topo do documento para não alterar o conjunto de chaves de
+    # «definicoes» (contrato v0.9.1). São relidas com a validação estrita do
+    # módulo; um ficheiro corrompido faz falhar a exportação em vez de sair
+    # uma lista potencialmente inválida.
+    from . import predefinicoes as _predefinicoes
+    predefs = _predefinicoes.listar_para_exportar()
     payload = {
         "marcador": _MARCADOR,
         "schema": SCHEMA,
@@ -147,6 +157,11 @@ def exportar_definicoes(destino: str | Path | None = None, *, nome: str | None =
             "presets_trabalho": {"schema": 1, "revisao": int(presets.get("revisao") or 0),
                                  "presets": copy.deepcopy(presets.get("presets") or [])[:LIMITE_PRESETS]},
             "regras": {"texto": regras_texto},
+        },
+        "predefinicoes_rapidas": {
+            "schema": 1,
+            "revisao": int(predefs.get("revisao") or 0),
+            "predefinicoes": copy.deepcopy(predefs.get("predefinicoes") or []),
         },
     }
     agora = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -191,6 +206,7 @@ def exportar_definicoes(destino: str | Path | None = None, *, nome: str | None =
             "slots": len(payload["definicoes"]["slots"]),
             "calibracoes": len(payload["definicoes"]["calibracoes"]["calibracoes"]),
             "presets": len(payload["definicoes"]["presets_trabalho"]["presets"]),
+            "predefinicoes": len(payload["predefinicoes_rapidas"]["predefinicoes"]),
         },
         "mensagem": "Definições exportadas. O ficheiro não contém chaves nem histórico de 3MF.",
     }
@@ -257,6 +273,11 @@ def _validar_documento(doc: dict) -> dict:
             if not isinstance(v, str) or len(v) > 500:
                 raise ErroPreparacao("definicoes-invalidas", "O campo slicer_exe é inválido.")
             assistente_limpo[k] = v.strip()
+        elif k == "abrir_no_slicer":
+            # v0.9.2 Fase 3: preferência global de abertura automática.
+            if not isinstance(v, bool):
+                raise ErroPreparacao("definicoes-invalidas", "O campo abrir_no_slicer tem de ser booleano.")
+            assistente_limpo[k] = v
         elif k == "verificar_atualizacoes":
             if not isinstance(v, bool):
                 raise ErroPreparacao("definicoes-invalidas", "O campo verificar_atualizacoes tem de ser booleano.")
@@ -407,12 +428,36 @@ def _validar_documento(doc: dict) -> dict:
             validar_regras(ler_yaml(texto_regras))
         except ErroPreparacao as e:
             raise ErroPreparacao("definicoes-invalidas", f"As regras do ficheiro não são válidas: {e.mensagem}") from e
+
+    # --- predefinições rápidas (v0.9.2 Fase 3, retrocompatível) ---
+    # Ausente num export v0.9.1: None significa "manter as atuais". Presente:
+    # validação integral (≤8, ids/nomes únicos, campos estritos, pacotes
+    # oficiais, sem segredos) antes de qualquer escrita.
+    predefs_validadas = None
+    if "predefinicoes_rapidas" in doc:
+        from . import predefinicoes as _predefinicoes
+        secao = doc.get("predefinicoes_rapidas")
+        if not isinstance(secao, dict) or (set(secao) - {"schema", "revisao", "predefinicoes"}):
+            raise ErroPreparacao("definicoes-invalidas", "A secção de predefinições rápidas é inválida.")
+        if secao.get("schema") != 1:
+            raise ErroPreparacao("definicoes-invalidas", "Schema inválido nas predefinições rápidas.")
+        rev = secao.get("revisao", 0)
+        if isinstance(rev, bool) or not isinstance(rev, int) or rev < 0:
+            raise ErroPreparacao("definicoes-invalidas", "Revisão inválida nas predefinições rápidas.")
+        lista = secao.get("predefinicoes")
+        if not isinstance(lista, list):
+            raise ErroPreparacao("definicoes-invalidas", "A lista de predefinições rápidas é inválida.")
+        try:
+            predefs_validadas = _predefinicoes.validar_importadas(lista)
+        except ErroPreparacao as e:
+            raise ErroPreparacao("definicoes-invalidas", e.mensagem) from e
     return {
         "slots": slots,
         "assistente": assistente_limpo,
         "calibracoes": {"schema": 3, "calibracoes": cal_validadas},
         "presets_trabalho": {"schema": 1, "revisao": 0, "presets": pres_validadas},
         "regras_texto": texto_regras,
+        "predefinicoes": predefs_validadas,
     }
 
 
@@ -425,6 +470,7 @@ def _backup_atual(dados: Path, motivo: str) -> dict:
         "assistente.json": dados / "assistente.json",
         "calibracoes.json": caminho_calibracoes(),
         "presets_trabalho.json": dados / "presets_trabalho.json",
+        "predefinicoes_rapidas.json": dados / "predefinicoes_rapidas.json",
         "regras.yaml": caminho_regras(),
     }
     ficheiros = {}
@@ -525,6 +571,12 @@ def importar_definicoes(conteudo, *, nome: str | None = None) -> dict:
             "presets": dados["presets_trabalho"]["presets"], "atualizado_em": _agora(),
         }))
         aplicados.append("presets_trabalho.json")
+        # v0.9.2 Fase 3: só escreve predefinições quando o documento as traz.
+        # Um JSON v0.9.1 (sem a chave) preserva as predefinições atuais.
+        if dados.get("predefinicoes") is not None:
+            from . import predefinicoes as _predefinicoes
+            _predefinicoes.escrever_importadas(dados["predefinicoes"])
+            aplicados.append("predefinicoes_rapidas.json")
         if dados["regras_texto"].strip():
             escrever_texto_atomico(caminho_regras(), dados["regras_texto"])
             aplicados.append("regras.yaml")
@@ -543,6 +595,7 @@ def importar_definicoes(conteudo, *, nome: str | None = None) -> dict:
             "slots": len(dados["slots"]),
             "calibracoes": len(dados["calibracoes"]["calibracoes"]),
             "presets": len(dados["presets_trabalho"]["presets"]),
+            "predefinicoes": len(dados["predefinicoes"]) if dados.get("predefinicoes") is not None else None,
         },
         "mensagem": "Definições importadas e interface recarregada.",
     }

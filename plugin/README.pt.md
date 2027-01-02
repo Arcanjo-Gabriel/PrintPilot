@@ -50,7 +50,7 @@ perfis do Anycubic Slicer Next, do Bambu Studio ou do OrcaSlicer.
 
 ## Requisitos
 
-- PrintPilot portátil 0.9.1 com o executável `PrintPilot-MCP` ao lado.
+- PrintPilot portátil 0.9.2 com o executável `PrintPilot-MCP` ao lado.
 - DeepSeek Harness 0.4.0-rc.1 (ou compatível com `^0.4.0-rc.1`), perfil `cad3d`.
 
 ## Testar

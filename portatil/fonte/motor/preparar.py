@@ -910,6 +910,19 @@ def _plano_3mf(caminho: Path, rep: dict, slots: list[dict], bico: str, objetivo:
             "config_original_presente": orig_cfg is not None,
         },
     }
+    # v0.9.2 Fase 2: otimizador de parâmetros de impressão — só avaliação
+    # (opt-in) para a revisão; nada é aplicado aqui.
+    from .otimizador_impressao import avaliar_otimizador, familia_de_marca as _familia_otim
+
+    pintura_tipos = ((rep.get("pintura") or {}).get("por_tipo") or {}) if isinstance(rep, dict) else {}
+    cores_mapeadas = {str(m.get("slot_cor") or "").strip().casefold()
+                      for m in mapeamento if str(m.get("slot_cor") or "").strip()}
+    multicor = len(cores_mapeadas) > 1 or any(
+        str(k or "").casefold().startswith("paint_color") or "mmu" in str(k or "").casefold()
+        for k in (pintura_tipos or {}))
+    plano["otimizador"] = avaliar_otimizador(
+        final_cfg, familia=_familia_otim(marca_id),
+        materiais=[m.get("slot_material", "") for m in mapeamento], multicor=multicor)
     return plano
 
 
@@ -1040,6 +1053,20 @@ def _plano_stl(caminho: Path, rep: dict, slots: list[dict], bico: str, objetivo:
         "analise": rep,
         "_interno": {"overrides": overrides, "maquina": fonte.get("maquina"), "processo": fonte.get("processo"), "filamentos": [fonte.get("filamento")], "filamento_efetivo": filamento_efetivo, "material": rec.get("material"), "slot_material": rec.get("slot_material"), "calibracao": rec.get("calibracao"), "marca_id": marca_id, "backend": marca_info["backend"], "slicer": marca_info["slicer"]},
     }
+    from .otimizador_impressao import avaliar_otimizador, familia_de_marca as _familia_otim
+
+    cfg_stl: dict = {}
+    for ln in rec.get("linhas", []):
+        k = ln.get("chave")
+        if not k:
+            continue
+        v = ln.get("valor_config", ln.get("oficial"))
+        if v is not None and v != "":
+            cfg_stl[k] = v
+    cfg_stl.update(overrides)
+    plano["otimizador"] = avaliar_otimizador(
+        cfg_stl, familia=_familia_otim(marca_id),
+        materiais=[rec.get("material") or rec.get("slot_material") or ""], multicor=False)
     return plano
 
 
@@ -1258,6 +1285,10 @@ def aplicar(plano_path: str, saida_dir: str, perfil_dir: str | None = None, conf
                        or operacoes_malha.get("reparar_pecas"))
     if reorganizar and plano.get("tipo") != "3mf":
         raise ErroPreparacao("reorganizacao-nao-disponivel", "A reorganização de tabuleiros por cor só está disponível em ficheiros 3MF. Nada foi alterado.")
+    from .otimizador_impressao import aplicar_pacotes as _aplicar_otimizador, normalizar_otimizacao as _norm_otim
+
+    otim_norm = _norm_otim(confirmacao.get("otimizador"), plano.get("otimizador"))
+    otim_pacotes = list(otim_norm.get("pacotes") or [])
     entrada = Path(plano["caminho_entrada"])
     if not entrada.is_file():
         raise ErroPreparacao("original-desapareceu", "O ficheiro original já não está disponível. Volta a carregá-lo e a propor.")
@@ -1288,7 +1319,12 @@ def aplicar(plano_path: str, saida_dir: str, perfil_dir: str | None = None, conf
         if plano["tipo"] == "3mf":
             cfg = _config_de_plano(plano)
             normalizar_parametros_destino(cfg, marca_id)
+            otim_info = None
+            if otim_pacotes:
+                cfg, otim_info = _aplicar_otimizador(cfg, plano.get("otimizador"), otim_pacotes)
             interno = plano["_interno"]
+            if otim_info is not None:
+                interno["config_final"] = cfg
             if any(correcoes.values()) or remover_gcode or fazer_malha or reorganizar:
                 interno = copy.deepcopy(interno)
                 membros_orig = _ler_membros(entrada)
@@ -1343,9 +1379,14 @@ def aplicar(plano_path: str, saida_dir: str, perfil_dir: str | None = None, conf
                         "operacoes": dict(operacoes_malha), "reorganizar": reorganizar,
                         "resultado": resultado_extra.get("malhas_avancado"),
                     }
+                if otim_info is not None:
+                    interno["otimizador_aplicado"] = copy.deepcopy(otim_info)
                 resultado_extra["membros_protegidos_pos"] = copy.deepcopy(interno["membros_protegidos"])
             else:
                 _escrever_3mf(entrada, stage / nome_saida, cfg)
+            if otim_info is not None:
+                resultado_extra["otimizador"] = otim_info
+                resultado_extra["config_final"] = cfg
             cores = [m.get("slot_cor", "") for m in plano.get("mapeamento_filamentos", [])]
             materiais = [m.get("slot_material", "") for m in plano.get("mapeamento_filamentos", [])]
             perfis = _escrever_perfis(stage, cfg, interno["identidades"], interno["chaves"], cores, materiais,
@@ -1377,6 +1418,11 @@ def aplicar(plano_path: str, saida_dir: str, perfil_dir: str | None = None, conf
             overrides_stl = copy.deepcopy(interno.get("overrides") or {})
             if isinstance(overrides_stl, dict):
                 normalizar_parametros_destino(overrides_stl, marca_id)
+            otim_info = None
+            if otim_pacotes:
+                overrides_stl, otim_info = _aplicar_otimizador(overrides_stl, plano.get("otimizador"), otim_pacotes)
+                if otim_info is not None:
+                    resultado_extra["otimizador"] = otim_info
             res = slicer_cli.gerar_projeto_oficial(maquina, processo, filamentos, overrides=overrides_stl, modelo=modelo_stl, output_dir=stage, output_name="preparado", perfil_dir=perfil_dir, filament_colours=[cor], marca=marca_id)
             editavel = Path(res["editable_3mf"])
             if not editavel.is_file():
@@ -1420,6 +1466,7 @@ def aplicar(plano_path: str, saida_dir: str, perfil_dir: str | None = None, conf
             "opcoes": plano["opcoes"], "fonte": plano.get("fonte"), "diff": plano.get("diff"),
             "correcoes_geom": resultado_extra.get("correcoes_geom"),
             "malhas_avancado": resultado_extra.get("malhas_avancado"),
+            "otimizador": resultado_extra.get("otimizador"),
             "mapeamento_filamentos": plano.get("mapeamento_filamentos", []), "bloqueios": plano.get("bloqueios", []), "avisos": plano.get("avisos", []),
             "perfis": resultado_extra.get("perfis"), **({"fatiamento_preliminar": resultado_extra["fatiamento_preliminar"]} if "fatiamento_preliminar" in resultado_extra else {}),
             "verificacoes_visuais": [f"Abrir no {slicer_vis} e confirmar que a máquina e o bico escolhidos correspondem ao plano.", "Confirmar a orientação, a primeira camada, o brim e eventuais suportes.", "Em 3MF multicor, confirmar as cores dos objetos pintados; em 3MF com G-code personalizado, confirmar pausas/trocas de cor.", "Rever o diff e os avisos, sobretudo cores pouco próximas, materiais incompatíveis e valores oficiais contraditórios."],
@@ -1430,7 +1477,7 @@ def aplicar(plano_path: str, saida_dir: str, perfil_dir: str | None = None, conf
     except Exception:
         shutil.rmtree(stage, ignore_errors=True)
         raise
-    return {"ok": True, "plano_id": plano["plano_id"], "tipo": plano["tipo"], **({"remocoes_gcode": resultado_extra["remocoes_gcode"]} if "remocoes_gcode" in resultado_extra else {}), "arquivo_saida": str(final_dir / nome_saida), "arquivo_saida_sha256": _sha_file(final_dir / nome_saida), "pasta_saida": str(final_dir), "perfis_dir": str(final_dir / "perfis"), "relatorio": str(final_dir / "relatorio_preparacao.json"), "perfis": resultado_extra.get("perfis"), **({"fatiamento_preliminar": resultado_extra["fatiamento_preliminar"]} if "fatiamento_preliminar" in resultado_extra else {}), **({"correcoes_geom": resultado_extra["correcoes_geom"]} if "correcoes_geom" in resultado_extra else {}), **({"malhas_avancado": resultado_extra["malhas_avancado"]} if "malhas_avancado" in resultado_extra else {}), **({"membros_protegidos": resultado_extra["membros_protegidos_pos"]} if "membros_protegidos_pos" in resultado_extra else {})}
+    return {"ok": True, "plano_id": plano["plano_id"], "tipo": plano["tipo"], **({"remocoes_gcode": resultado_extra["remocoes_gcode"]} if "remocoes_gcode" in resultado_extra else {}), "arquivo_saida": str(final_dir / nome_saida), "arquivo_saida_sha256": _sha_file(final_dir / nome_saida), "pasta_saida": str(final_dir), "perfis_dir": str(final_dir / "perfis"), "relatorio": str(final_dir / "relatorio_preparacao.json"), "perfis": resultado_extra.get("perfis"), **({"fatiamento_preliminar": resultado_extra["fatiamento_preliminar"]} if "fatiamento_preliminar" in resultado_extra else {}), **({"correcoes_geom": resultado_extra["correcoes_geom"]} if "correcoes_geom" in resultado_extra else {}), **({"malhas_avancado": resultado_extra["malhas_avancado"]} if "malhas_avancado" in resultado_extra else {}), **({"otimizador": resultado_extra["otimizador"]} if "otimizador" in resultado_extra else {}), **({"config_final": resultado_extra["config_final"]} if "config_final" in resultado_extra else {}), **({"membros_protegidos": resultado_extra["membros_protegidos_pos"]} if "membros_protegidos_pos" in resultado_extra else {})}
 
 
 def _contem_post_process(obj) -> bool:

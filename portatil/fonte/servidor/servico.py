@@ -492,6 +492,70 @@ def importar_definicoes_api(dados: dict) -> dict:
     return definicoes.importar_definicoes(objeto)
 
 
+# ---- predefinições rápidas de 1 clique (v0.9.2 Fase 3) --------------------
+
+def predefinicoes_estado() -> dict:
+    from . import predefinicoes
+    return predefinicoes.estado()
+
+
+def guardar_predefinicao(dados: dict) -> dict:
+    from . import predefinicoes
+    return predefinicoes.guardar(dados)
+
+
+def atualizar_predefinicao(dados: dict) -> dict:
+    from . import predefinicoes
+    return predefinicoes.atualizar(dados)
+
+
+def remover_predefinicao(pid) -> dict:
+    from . import predefinicoes
+    return predefinicoes.remover(pid)
+
+
+def aplicar_predefinicao(pid) -> dict:
+    from . import predefinicoes
+    return predefinicoes.aplicar(pid)
+
+
+# ---- preparação em lote (v0.9.2 Fase 4) -----------------------------------
+
+def criar_lote(dados: dict) -> dict:
+    from . import lote
+    return lote.criar(dados)
+
+
+def executar_lote(lote_id: str) -> dict:
+    from . import lote
+    return lote.executar(lote_id)
+
+
+def obter_lote(lote_id: str) -> dict:
+    from . import lote
+    return lote.obter(lote_id)
+
+
+def listar_lotes(limite: int = 50) -> dict:
+    from . import lote
+    return lote.listar(limite)
+
+
+def continuar_sem_reparar_lote(lote_id: str, item_id) -> dict:
+    from . import lote
+    return lote.continuar_sem_reparar(lote_id, item_id)
+
+
+def cancelar_lote(lote_id: str) -> dict:
+    from . import lote
+    return lote.cancelar(lote_id)
+
+
+def limpar_lote(lote_id: str) -> dict:
+    from . import lote
+    return lote.limpar(lote_id)
+
+
 def migracao_info() -> dict:
     p = dados_dir() / "migracao.json"
     obj = ler_json_ficheiro(p, AUSENTE, codigo="migracao-corrompida",
@@ -558,21 +622,26 @@ def abrir_pasta_api(dados: dict) -> dict:
             raise ErroPreparacao("pasta-invalida", "A pasta indicada não é uma pasta de definições PrintPilot.")
         return escritas.abrir_no_explorador(p)
     if tipo == "diagnostico":
-        # 0.9.0 Fase 2: abre a pasta onde o diagnóstico foi gravado (a pasta
-        # indicada pelo servidor, nunca um caminho arbitrário do cliente).
+        # 0.9.2: os diagnósticos vivem exclusivamente em <dados>/diagnosticos.
+        # Só essa pasta interna pode ser aberta (nunca Downloads/Documentos
+        # nem um caminho arbitrário do cliente).
+        from motor import diagnostico as _diag
         pasta = str(dados.get("pasta") or "").strip()
         if not pasta:
             raise ErroPreparacao("pasta-invalida", "Indica a pasta do diagnóstico.")
         p = Path(pasta).expanduser().resolve()
         if not p.is_dir():
             raise ErroPreparacao("pasta-inexistente", "Não encontrei a pasta do diagnóstico.")
-        # Só abre pastas onde exista um diagnóstico PrintPilot (ou a pasta de
-        # Transferências/Documentos do utilizador): nunca um caminho arbitrário.
-        casa = Path.home().resolve()
-        permitidas = {(casa / "Downloads").resolve(), (casa / "Documents").resolve()}
-        tem_diag = any(p.glob("PrintPilot-diagnostico-*.txt"))
-        if p not in permitidas and not tem_diag:
-            raise ErroPreparacao("pasta-invalida", "A pasta indicada não é uma pasta de diagnóstico.")
+        permitida = _diag.diagnosticos_dir().resolve()
+        dentro = False
+        try:
+            p.relative_to(permitida)
+            dentro = True
+        except ValueError:
+            dentro = False
+        if not dentro:
+            raise ErroPreparacao("pasta-invalida",
+                                 "A pasta indicada não é a pasta interna de diagnósticos do PrintPilot.")
         return escritas.abrir_no_explorador(p)
     raise ErroPreparacao("pasta-invalida", "Tipo de pasta desconhecido.")
 
@@ -1142,9 +1211,12 @@ def _ia_fallback(codigo: str, mensagem: str) -> dict:
 
 def propor_trabalho(tid: str, bico: str, objetivo: str, usar_ia: bool = True,
                     impressora: str | None = None, _validada: bool = False,
-                    tipo_peca: str | None = None, nota_utilizador: str | None = None) -> dict:
+                    tipo_peca: str | None = None, nota_utilizador: str | None = None,
+                    _slots=None, comparar: bool = True) -> dict:
     t = obter_trabalho(tid)
-    slots = ler_slots()
+    # O lote passa o retrato validado dos seus filamentos sem tocar no
+    # slots.json global; o fluxo unitário continua a ler os slots ativos.
+    slots = normalizar_slots(_slots) if _slots is not None else ler_slots()
     tipo_peca, nota_utilizador = normalizar_metadados(tipo_peca, nota_utilizador)
     impressora_validada = impressora if _validada else _validar_impressora(impressora)
     imp = impressora_validada or _impressora_atual()
@@ -1163,10 +1235,17 @@ def propor_trabalho(tid: str, bico: str, objetivo: str, usar_ia: bool = True,
             plano["ia"] = {"estado": "nao_solicitada", "codigo": "ia-nao-solicitada", "mensagem": "A IA não foi usada neste plano."}
         else:
             plano["ia"] = {"estado": "nao_executada", "codigo": "ia-plano-bloqueado", "mensagem": "O plano tem bloqueios; a IA não foi chamada."}
-    try:
-        comp = comparar_plano(plano)
-    except Exception as e:
-        comp = {"disponivel": False, "executado": False, "motivo": f"A comparação de fatiamento falhou ({type(e).__name__}); o plano por regras mantém-se.", "antes": None, "depois": None, "diferenca": None}
+    if comparar:
+        try:
+            comp = comparar_plano(plano)
+        except Exception as e:
+            comp = {"disponivel": False, "executado": False, "motivo": f"A comparação de fatiamento falhou ({type(e).__name__}); o plano por regras mantém-se.", "antes": None, "depois": None, "diferenca": None}
+    else:
+        # A comparação é informativa e pode fatiar duas cópias; o lote não a
+        # executa para não multiplicar fatiamentos nem abrir janelas.
+        comp = {"disponivel": False, "executado": False,
+                "motivo": "A comparação de fatiamento não é executada no modo lote.",
+                "antes": None, "depois": None, "diferenca": None}
     plano["comparacao"] = comp
     if not comp.get("disponivel") and ("Sem Slicer" in str(comp.get("motivo") or "") or "Sem Bambu Studio" in str(comp.get("motivo") or "")):
         m = marca_de_impressora((plano.get("opcoes") or {}).get("impressora"), (plano.get("opcoes") or {}).get("marca_id"))
@@ -1185,9 +1264,9 @@ def propor_trabalho(tid: str, bico: str, objetivo: str, usar_ia: bool = True,
 
 
 def aplicar_plano(pid: str, confirmado: bool, sha256_plano: str, correcoes=None, remocoes=None,
-                  operacoes=None, reorganizar=None) -> dict:
+                  operacoes=None, reorganizar=None, otimizador=None) -> dict:
     with bloquear(f"plano:{_caminho_plano(pid).resolve()}", timeout=120.0, descricao="aplicação do plano"):
-        return _aplicar_plano_sem_lock(pid, confirmado, sha256_plano, correcoes, remocoes, operacoes, reorganizar)
+        return _aplicar_plano_sem_lock(pid, confirmado, sha256_plano, correcoes, remocoes, operacoes, reorganizar, otimizador)
 
 
 def _anotar_remocao_gcode_no_diff(plano: dict, remocoes: dict, info: dict | None) -> None:
@@ -1357,8 +1436,41 @@ def _anotar_malhas_no_diff(plano: dict, operacoes: dict, reorganizar: bool, info
     }
 
 
+def _anotar_otimizador_no_diff(plano: dict, otim_norm: dict, info: dict | None) -> None:
+    """Regista no diff só os parâmetros que o otimizador mudou de facto."""
+    info = info if isinstance(info, dict) else {}
+    diff = plano.setdefault("diff", {})
+    alt = diff.setdefault("alteracoes", [])
+    existentes = {item.get("chave") for item in alt if isinstance(item, dict)}
+    for a in info.get("alteracoes") or []:
+        if not isinstance(a, dict) or not a.get("chave"):
+            continue
+        chave = str(a["chave"])
+        if chave in existentes:
+            continue
+        alt.append({
+            "chave": chave, "rotulo": a.get("rotulo") or chave,
+            "de": a.get("antes"), "para": a.get("depois"),
+            "unidade": a.get("unidade") or "",
+            "motivo": a.get("motivo") or "Otimizador de parâmetros de impressão (opt-in).",
+            "origem": "otimizador_impressao",
+            "explicacao": {
+                "o_que": "Parâmetro alterado só na cópia nova pelo pacote escolhido no otimizador.",
+                "porque": a.get("motivo") or "",
+                "compromisso": "O ficheiro original nunca é alterado; confirma o resultado no slicer antes de imprimir.",
+            },
+        })
+        existentes.add(chave)
+    diff["contagem"] = {
+        "alteradas": len(alt),
+        "adicionadas": len(diff.get("adicionadas") or []),
+        "removidas": len(diff.get("removidas") or []),
+        "mantidas": len(diff.get("mantidas") or []),
+    }
+
+
 def _aplicar_plano_sem_lock(pid: str, confirmado: bool, sha256_plano: str, correcoes=None, remocoes=None,
-                            operacoes=None, reorganizar=None) -> dict:
+                            operacoes=None, reorganizar=None, otimizador=None) -> dict:
     plano = carregar_plano(pid)
     p = _caminho_plano(pid)
     if plano.get("aplicado_em"):
@@ -1378,6 +1490,9 @@ def _aplicar_plano_sem_lock(pid: str, confirmado: bool, sha256_plano: str, corre
     previa_malha = plano.get("malhas_avancado") if isinstance(plano.get("malhas_avancado"), dict) else {}
     operacoes_norm = normalizar_operacoes(operacoes, previa_malha)
     reorganizar_norm = normalizar_reorganizacao(reorganizar, previa_malha).get("reorganizar") is True
+    from motor.otimizador_impressao import normalizar_otimizacao
+
+    otim_norm = normalizar_otimizacao(otimizador, plano.get("otimizador"))
     confirmacao = {"aplicar": True, "plano_id": pid, "sha256_plano": sha_atual}
     if any(correcoes_norm.values()):
         confirmacao["correcoes"] = dict(correcoes_norm)
@@ -1387,6 +1502,8 @@ def _aplicar_plano_sem_lock(pid: str, confirmado: bool, sha256_plano: str, corre
         confirmacao["operacoes"] = dict(operacoes_norm)
     if reorganizar_norm:
         confirmacao["reorganizar"] = True
+    if otim_norm.get("pacotes"):
+        confirmacao["otimizador"] = {"pacotes": list(otim_norm["pacotes"])}
     res = aplicar(str(p), str(saida_dir), confirmacao=confirmacao)
     # Guardar cópia do plano confirmado na pasta de saída (sem _interno).
     try:
@@ -1437,6 +1554,14 @@ def _aplicar_plano_sem_lock(pid: str, confirmado: bool, sha256_plano: str, corre
             if isinstance(res.get("membros_protegidos"), list):
                 plano.setdefault("_interno", {})["membros_protegidos"] = res["membros_protegidos"]
             _anotar_malhas_no_diff(plano, operacoes_norm, reorganizar_norm, info_m)
+        if otim_norm.get("pacotes"):
+            info_o = res.get("otimizador") if isinstance(res.get("otimizador"), dict) else {}
+            plano["otimizador_aplicado"] = {
+                "pacotes": list(otim_norm["pacotes"]), "resultado": info_o,
+            }
+            if isinstance(res.get("config_final"), dict):
+                plano.setdefault("_interno", {})["config_final"] = res["config_final"]
+            _anotar_otimizador_no_diff(plano, otim_norm, info_o)
         for k in ("validacao", "validado_em", "aberto_em"):
             plano.pop(k, None)
         p, _ = salvar_plano(plano)

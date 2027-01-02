@@ -35,7 +35,7 @@ from motor import VERSAO, atualizacoes, diagnostico  # noqa: E402
 WEB = RAIZ / "recursos" / "web"
 
 
-def _release(tag="v0.9.2", *, prerelease=False, assets=None, body="# PrintPilot 0.9.2\n\n- Novidade de teste.\n"):
+def _release(tag="v0.9.2", *, prerelease=False, assets=None, body="# PrintPilot 0.9.3\n\n- Novidade de teste.\n"):
     return {
         "tag_name": tag, "name": f"PrintPilot {tag.lstrip('v')}", "draft": False,
         "prerelease": prerelease, "html_url": f"https://github.com/Arcanjo-Gabriel/PrintPilot/releases/tag/{tag}",
@@ -45,9 +45,9 @@ def _release(tag="v0.9.2", *, prerelease=False, assets=None, body="# PrintPilot 
 
 def _assets():
     return [
-        {"name": "PrintPilot-0.9.2-Windows-x64.zip", "browser_download_url": "mock://win.zip", "size": 10},
-        {"name": "PrintPilot-0.9.2-x86_64.AppImage", "browser_download_url": "mock://app.AppImage", "size": 9},
-        {"name": "PrintPilot-0.9.2-Linux-x64.tar.gz", "browser_download_url": "mock://lin.tar.gz", "size": 8},
+        {"name": "PrintPilot-0.9.3-Windows-x64.zip", "browser_download_url": "mock://win.zip", "size": 10},
+        {"name": "PrintPilot-0.9.3-x86_64.AppImage", "browser_download_url": "mock://app.AppImage", "size": 9},
+        {"name": "PrintPilot-0.9.3-Linux-x64.tar.gz", "browser_download_url": "mock://lin.tar.gz", "size": 8},
         {"name": "SHA256SUMS.txt", "browser_download_url": "mock://somas", "size": 300},
     ]
 
@@ -63,14 +63,14 @@ class Atualizacoes(unittest.TestCase):
     def test_versao_mais_recente_detectada(self):
         # O asset escolhido depende do SO; o teste fixa Windows para ser igual
         # em Ubuntu e Windows (a escolha por sistema é testada à parte).
-        with patch.object(atualizacoes, "_obter_json", return_value=[_release("v0.9.2", assets=_assets())]):
+        with patch.object(atualizacoes, "_obter_json", return_value=[_release("v0.9.3", assets=_assets())]):
             r = atualizacoes.verificar_atualizacoes(sistema="windows")
         self.assertTrue(r["ok"])
         self.assertTrue(r["ha_atualizacao"])
-        self.assertEqual(r["mais_recente"], "0.9.2")
+        self.assertEqual(r["mais_recente"], "0.9.3")
         self.assertEqual(r["versao_atual"], VERSAO)
         self.assertIn("Novidade de teste", r["resumo"])
-        self.assertEqual(r["asset"]["name"], "PrintPilot-0.9.2-Windows-x64.zip")
+        self.assertEqual(r["asset"]["name"], "PrintPilot-0.9.3-Windows-x64.zip")
 
     def test_versao_ja_atualizada_nao_oferece(self):
         with patch.object(atualizacoes, "_obter_json", return_value=[_release("v0.9.0", assets=_assets())]):
@@ -93,16 +93,16 @@ class Atualizacoes(unittest.TestCase):
         self.assertIn("offline", r["mensagem"].lower())
 
     def test_pre_lancamentos_ignorados_por_omissao(self):
-        lista = [_release("v0.9.3", prerelease=True, assets=_assets()), _release("v0.9.2", assets=_assets())]
+        lista = [_release("v0.9.4", prerelease=True, assets=_assets()), _release("v0.9.3", assets=_assets())]
         with patch.object(atualizacoes, "_obter_json", return_value=lista):
             r = atualizacoes.verificar_atualizacoes()
-        self.assertEqual(r["mais_recente"], "0.9.2")
+        self.assertEqual(r["mais_recente"], "0.9.3")
 
     def test_escolha_pacote_linux(self):
         a = atualizacoes._assets_para_teste = _assets()
-        with patch.object(atualizacoes, "_obter_json", return_value=[_release("v0.9.2", assets=a)]):
+        with patch.object(atualizacoes, "_obter_json", return_value=[_release("v0.9.3", assets=a)]):
             r = atualizacoes.verificar_atualizacoes(sistema="linux")
-        self.assertEqual(r["asset"]["name"], "PrintPilot-0.9.2-x86_64.AppImage")
+        self.assertEqual(r["asset"]["name"], "PrintPilot-0.9.3-x86_64.AppImage")
 
     def test_comparacao_versoes(self):
         self.assertTrue(atualizacoes.versao_mais_recente("0.10.0", "0.9.0"))
@@ -117,13 +117,13 @@ class DownloadSha256(unittest.TestCase):
         sha = hashlib.sha256(dados).hexdigest()
         if not sha_valido:
             sha = "0" * 64
-        somas = f"{sha}  PrintPilot-0.9.2-Windows-x64.zip\n"
+        somas = f"{sha}  PrintPilot-0.9.3-Windows-x64.zip\n"
 
         def obter(url, timeout=15):
             if url.endswith("/releases?per_page=10"):
-                return [_release("v0.9.2", assets=_assets())]
+                return [_release("v0.9.3", assets=_assets())]
             if "/releases/tags/" in url:
-                return _release("v0.9.2", assets=_assets())
+                return _release("v0.9.3", assets=_assets())
             return None
 
         return dados, somas, sha, obter
@@ -170,9 +170,9 @@ class DownloadSha256(unittest.TestCase):
         self.assertTrue(r.get("offline"))
 
     def test_parser_somas(self):
-        texto = "abc" * 0 + ("a" * 64) + "  PrintPilot-0.9.2-Windows-x64.zip\n" + ("B" * 64) + " *outro.bin\n"
+        texto = "abc" * 0 + ("a" * 64) + "  PrintPilot-0.9.3-Windows-x64.zip\n" + ("B" * 64) + " *outro.bin\n"
         m = atualizacoes._oleo_somas(texto)
-        self.assertEqual(m["PrintPilot-0.9.2-Windows-x64.zip"], "a" * 64)
+        self.assertEqual(m["PrintPilot-0.9.3-Windows-x64.zip"], "a" * 64)
         self.assertEqual(m["outro.bin"], "b" * 64)
 
 
@@ -229,6 +229,62 @@ class DiagnosticoSuporte(unittest.TestCase):
             # não inclui 3MF nem modelos
             self.assertNotIn(".3mf", texto.lower())
             self.assertEqual(len(list(Path(d).glob("PrintPilot-diagnostico-*"))), 1)
+
+    def test_omissao_grava_na_pasta_interna_e_nunca_em_downloads(self):
+        # 0.9.2: sem destino, o diagnóstico vai para <dados>/diagnosticos e
+        # nunca para a pasta Downloads/Transferências real do utilizador.
+        with tempfile.TemporaryDirectory(prefix="p3mf-diag-int-") as d:
+            dados = Path(d) / "dados"
+            dados.mkdir()
+            copiar_dados_base(dados)
+            env = {"PREPARAR3MF_DADOS": str(dados), "PREPARAR3MF_HOME": str(Path(d) / "home"),
+                   "DSH_3MF_DADOS": "", "PREPARAR3MF_IGNORAR_SLICER": "1"}
+            with patch.dict(os.environ, env):
+                from motor import caminhos
+                caminhos._RESOLVIDO.clear()
+                res = diagnostico.exportar_diagnostico()
+                r2 = diagnostico.exportar_diagnostico(nome="PrintPilot-diagnostico-explicito.txt")
+            self.assertTrue(res["ok"], res)
+            alvo = Path(res["ficheiro"]).resolve()
+            self.assertEqual(alvo.parent, (dados / "diagnosticos").resolve())
+            self.assertTrue(alvo.is_file())
+            self.assertNotIn("Downloads", str(alvo))
+            self.assertNotIn("Transfer", str(alvo))
+            self.assertEqual(res["pasta"], str((dados / "diagnosticos").resolve()))
+            # chamada com nome explícito: fica na mesma pasta interna
+            self.assertTrue(r2["ok"])
+            self.assertEqual(Path(r2["ficheiro"]).parent, (dados / "diagnosticos").resolve())
+
+    def test_rota_http_ignora_pasta_do_cliente(self):
+        # A rota nunca aceita destino arbitrário do cliente; o serviço nem é
+        # chamado com caminho. Garante-se no código da rota e no módulo.
+        src = (RAIZ / "servidor" / "http.py").read_text(encoding="utf-8")
+        bloco = src[src.index('if rota == "/api/diagnostico/exportar":'):]
+        bloco = bloco[:bloco.index("return")]
+        self.assertIn("diagnostico.exportar_diagnostico()", bloco)
+        self.assertNotIn('dados.get("pasta")', bloco)
+        self.assertIn("diagnosticos_dir", (RAIZ / "motor" / "diagnostico.py").read_text(encoding="utf-8"))
+
+    def test_rotacao_limita_diagnosticos_internos(self):
+        with tempfile.TemporaryDirectory(prefix="p3mf-diag-rot-") as d:
+            pasta = Path(d) / "diagnosticos"
+            r = diagnostico.exportar_diagnostico(destino=pasta)
+            self.assertTrue(r["ok"], r)
+            for i in range(diagnostico.MAXIMO_DIAGNOSTICOS + 4):
+                r = diagnostico.exportar_diagnostico(destino=pasta, nome=f"PrintPilot-diagnostico-rot-{i:02d}.txt")
+                self.assertTrue(r["ok"], r)
+            ficheiros = sorted(pasta.glob("PrintPilot-diagnostico-*.txt"))
+            self.assertLessEqual(len(ficheiros), diagnostico.MAXIMO_DIAGNOSTICOS)
+            self.assertIn(Path(r["ficheiro"]).name, {p.name for p in ficheiros})
+
+    def test_trava_recusa_downloads_real(self):
+        # A trava cobre Downloads/Transferências/Documentos reais do utilizador.
+        with patch("pathlib.Path.home", return_value=Path(tempfile.gettempdir()) / "p3mf-casa-falsa"):
+            alvo = Path(tempfile.gettempdir()) / "p3mf-casa-falsa" / "Downloads"
+            self.assertTrue(diagnostico._pasta_pessoal_do_utilizador(alvo))
+            r = diagnostico.exportar_diagnostico(destino=alvo)
+            self.assertFalse(r["ok"])
+            self.assertIn("Downloads", r["mensagem"])
 
     def test_nao_sobrescreve_diagnostico_existente(self):
         with tempfile.TemporaryDirectory(prefix="p3mf-diag2-") as d:

@@ -681,7 +681,7 @@ class InterfaceEParidade(unittest.TestCase):
             for marca in ("NOVIDADES DA 0.9.1", "WHAT'S NEW IN 0.9.1", "NOUVEAUTÉS DE LA 0.9.1",
                           "NOVIDADES DA 0.9.0", "WHAT'S NEW IN 0.9.0", "NOUVEAUTÉS DE LA 0.9.0"):
                 self.assertIn(marca, s, f"{nome}: falta {marca}")
-            self.assertIn("PrintPilot 0.9.1", s, nome)
+            self.assertIn("PrintPilot 0.9.2", s, nome)
             self.assertIn("Reparação seletiva", s, nome)
 
     def test_sem_recursos_externos(self):

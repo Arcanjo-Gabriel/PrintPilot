@@ -1,19 +1,19 @@
-PrintPilot 0.9.1 — Linux (AppImage) — PT / EN / FR
+PrintPilot 0.9.2 — Linux (AppImage) — PT / EN / FR
 ====================================================
 
 Este ficheiro está completo em três idiomas: Português (PT), English (EN) e
 Français (FR). Cada secção de idioma tem a descrição, como abrir, onde ficam os
-3MF gerados e as definições, o modo portátil e as novidades da 0.9.1.
+3MF gerados e as definições, o modo portátil e as novidades da 0.9.2.
 
 This file is complete in three languages: Portuguese (PT), English (EN) and
 French (FR). Each language section covers the description, how to open, where
 the generated 3MF files and settings are stored, portable mode and what is new
-in 0.9.1.
+in 0.9.2.
 
 Ce fichier est complet en trois langues : portugais (PT), anglais (EN) et
 français (FR). Chaque section de langue couvre la description, comment ouvrir,
 où sont enregistrés les 3MF générés et les réglages, le mode portable et les
-nouveautés de la 0.9.1.
+nouveautés de la 0.9.2.
 
 Sumário / Contents / Sommaire:
   1. Português (PT)
@@ -26,7 +26,7 @@ Sumário / Contents / Sommaire:
 1. PORTUGUÊS (PT)
 ================================================================================
 
-PrintPilot 0.9.1 — Linux (AppImage)
+PrintPilot 0.9.2 — Linux (AppImage)
 -----------------------------------
 
 Prepara ficheiros 3MF e STL para impressoras Anycubic, Bambu Lab, Creality,
@@ -37,6 +37,30 @@ de validar o mesmo ficheiro.
 
 Podes mudar o idioma da interface no seletor do cabeçalho: Português, English
 ou Français. A escolha fica guardada para as próximas aberturas.
+
+NOVIDADES DA 0.9.2
+------------------
+- Pré-visualização 2D SVG dos tabuleiros: cada peça mostra nome, cor, se é
+  pintada, se tem arestas não-manifold, se a altura de camada é diferente e se
+  está na zona da torre de preparo; legenda só com as categorias presentes e
+  estados acessíveis por rato/teclado. É só informação: o 3MF original não é
+  alterado por observar a pré-visualização.
+- Otimizador de parâmetros de impressão (opt-in, 3 pacotes): suportes,
+  preenchimento e multicor. Só aplica o que escolheres, mostra Antes → Depois,
+  ignora regras indisponíveis e nunca enfraquece o perfil nem degrada a malha.
+- Predefinições rápidas de 1 clique (até 8 receitas) com máquina, bico,
+  objetivo, filamento e opções de trabalho; entram no exportar/importar JSON e
+  aplicam-se sem esconder o que ficou por aplicar.
+- Preparação em lote simples: fila persistente de 1–20 ficheiros 3MF, com
+  isolamento de erros, estados por item e «Continuar sem reparar» apenas nas
+  peças em causa.
+- Métricas geométricas corretas também em 3MF com vários tabuleiros/objetos
+  (saliência, contacto com a mesa/suporte, volume e altura média de suporte);
+  reparação local sem falsos alarmes em 3MF Bambu/Orca válidos (vértices
+  duplicados ou soltos, várias cascas, modificadores e volumes auxiliares);
+  relatórios de diagnóstico guardados apenas em dados/diagnosticos, nunca em
+  Downloads.
+- Correções de estabilidade e de testes; versão interna 0.9.2.
 
 NOVIDADES DA 0.9.1
 ------------------
@@ -127,7 +151,7 @@ ONDE FICAM OS 3MF GERADOS E AS DEFINIÇÕES
 
 FICHEIROS
 ---------
-- PrintPilot-0.9.1-x86_64.AppImage — a aplicação.
+- PrintPilot-0.9.2-x86_64.AppImage — a aplicação.
 - PrintPilot-MCP — executável de consola para o servidor MCP (faz parte da
   aplicação; não é preciso abri-lo à mão).
 - _internal_mcp/ — runtime do executável MCP; tem de ficar ao lado dele.
@@ -410,14 +434,14 @@ LIMITAÇÕES DESTA ENTREGA
   validada contra a grelha real OrcaSlicer/Bambu (passo mesa × 1,2) e no 3MF
   real do tanque.
 
-Versão 0.9.1 — ver HANDOFF.md e estado.md para evidências e testes.
+Versão 0.9.2 — ver HANDOFF.md e estado.md para evidências e testes.
 
 
 ================================================================================
 2. ENGLISH (EN)
 ================================================================================
 
-PrintPilot 0.9.1 — Linux (AppImage)
+PrintPilot 0.9.2 — Linux (AppImage)
 -----------------------------------
 
 Prepares 3MF and STL files for compatible Anycubic, Bambu Lab, Creality, Prusa,
@@ -428,6 +452,29 @@ after that same file has been validated.
 
 You can change the interface language in the header selector: Português,
 English or Français. The choice is saved for the next runs.
+
+WHAT'S NEW IN 0.9.2
+-------------------
+- 2D SVG plate preview: each part shows name, colour, whether it is painted,
+  whether it has non-manifold edges, whether its layer height differs and
+  whether it sits in the prime-tower zone; the legend shows only present
+  categories and states are accessible by mouse/keyboard. This is information
+  only: the original 3MF is not changed by viewing the preview.
+- Print-parameter optimiser (opt-in, 3 packages): supports, infill and
+  multi-colour. It only applies what you choose, shows Before → After, skips
+  unavailable rules and never weakens the profile or degrades the mesh.
+- One-click quick presets (up to 8 recipes) with machine, nozzle, goal,
+  filament and work options; they are included in JSON export/import and apply
+  without hiding anything that could not be applied.
+- Simple batch preparation: persistent queue of 1–20 3MF files with per-item
+  error isolation, per-item states and “Continue without repairing” only for
+  the parts concerned.
+- Correct geometric metrics also on multi-plate/multi-object 3MF files
+  (overhang, bed/support contact, support volume and average support height);
+  local repair without false alarms on valid Bambu/Orca 3MF files (duplicated
+  or loose vertices, multiple shells, modifiers and auxiliary volumes);
+  diagnostic reports saved only under dados/diagnosticos, never in Downloads.
+- Stability and test fixes; internal version 0.9.2.
 
 WHAT'S NEW IN 0.9.1
 -------------------
@@ -515,7 +562,7 @@ WHERE THE GENERATED 3MF FILES AND SETTINGS ARE
 
 FILES
 -----
-- PrintPilot-0.9.1-x86_64.AppImage — the application.
+- PrintPilot-0.9.2-x86_64.AppImage — the application.
 - PrintPilot-MCP — console executable for the MCP server (part of the
   application; no need to open it by hand).
 - _internal_mcp/ — runtime of the MCP executable; it must stay next to it.
@@ -791,14 +838,14 @@ LIMITATIONS OF THIS DELIVERY
   slicer: positioning inside each plate's usable area was validated against the
   real OrcaSlicer/Bambu grid (stride bed × 1.2) and on the real tank 3MF.
 
-Version 0.9.1 — see HANDOFF.md and estado.md for evidence and tests.
+Version 0.9.2 — see HANDOFF.md and estado.md for evidence and tests.
 
 
 ================================================================================
 3. FRANÇAIS (FR)
 ================================================================================
 
-PrintPilot 0.9.1 — Linux (AppImage)
+PrintPilot 0.9.2 — Linux (AppImage)
 -----------------------------------
 
 Prépare des fichiers 3MF et STL pour les imprimantes compatibles Anycubic,
@@ -811,6 +858,32 @@ fichier.
 Vous pouvez changer la langue de l'interface dans le sélecteur d'en-tête :
 Português, English ou Français. Le choix est enregistré pour les prochaines
 ouvertures.
+
+NOUVEAUTÉS DE LA 0.9.2
+----------------------
+- Prévisualisation 2D SVG des plateaux : chaque pièce indique son nom, sa
+  couleur, si elle est peinte, si elle a des arêtes non-manifold, si la hauteur
+  de couche diffère et si elle se trouve dans la zone de la tour de préparation ;
+  la légende n'affiche que les catégories présentes et les états sont
+  accessibles à la souris/au clavier. C'est une information seulement : le 3MF
+  d'origine n'est pas modifié par la prévisualisation.
+- Optimiseur de paramètres d'impression (opt-in, 3 paquets) : supports,
+  remplissage et multicouleur. Il n'applique que ce que vous choisissez,
+  affiche Avant → Après, ignore les règles indisponibles et n'affaiblit jamais
+  le profil ni ne dégrade le maillage.
+- Préréglages rapides en 1 clic (jusqu'à 8 recettes) avec machine, buse,
+  objectif, filament et options de travail ; ils figurent dans l'export/import
+  JSON et s'appliquent sans cacher ce qui n'a pas pu être appliqué.
+- Préparation par lots simple : file persistante de 1–20 fichiers 3MF avec
+  isolation des erreurs par élément, états par élément et « Continuer sans
+  réparer » uniquement pour les pièces concernées.
+- Métriques géométriques correctes aussi sur les 3MF à plusieurs plateaux/objets
+  (surplomb, contact plateau/support, volume et hauteur moyenne du support) ;
+  réparation locale sans fausses alarmes sur les 3MF Bambu/Orca valides (sommets
+  dupliqués ou libres, plusieurs coques, modificateurs et volumes auxiliaires) ;
+  rapports de diagnostic enregistrés uniquement dans dados/diagnosticos, jamais
+  dans Downloads.
+- Correctifs de stabilité et de tests ; version interne 0.9.2.
 
 NOUVEAUTÉS DE LA 0.9.1
 ----------------------
@@ -913,7 +986,7 @@ OÙ SONT LES 3MF GÉNÉRÉS ET LES RÉGLAGES
 
 FICHIERS
 --------
-- PrintPilot-0.9.1-x86_64.AppImage — l'application.
+- PrintPilot-0.9.2-x86_64.AppImage — l'application.
 - PrintPilot-MCP — exécutable console pour le serveur MCP (fait partie de
   l'application ; pas besoin de l'ouvrir à la main).
 - _internal_mcp/ — runtime de l'exécutable MCP ; il doit rester à côté.
@@ -1220,7 +1293,7 @@ LIMITES DE CETTE LIVRAISON
   plateau a été validé par rapport à la vraie grille OrcaSlicer/Bambu (pas
   plateau × 1,2) et sur le vrai 3MF du char.
 
-Version 0.9.1 — voir HANDOFF.md et estado.md pour les preuves et les tests.
+Version 0.9.2 — voir HANDOFF.md et estado.md pour les preuves et les tests.
 
 
 ================================================================================
@@ -1229,9 +1302,9 @@ Version 0.9.1 — voir HANDOFF.md et estado.md pour les preuves et les tests.
 
 - Ficheiro este: LEIA-ME-Linux.txt (pacote Linux). No pacote Windows:
   LEIA-ME.txt.
-- Versão 0.9.1. Fonte canónica: portatil\fonte (dev). Pacotes: Windows ZIP e
+- Versão 0.9.2. Fonte canónica: portatil\fonte (dev). Pacotes: Windows ZIP e
   Linux AppImage/tar.gz.
-- Ficheiros Linux: PrintPilot-0.9.1-x86_64.AppImage, PrintPilot-MCP,
+- Ficheiros Linux: PrintPilot-0.9.2-x86_64.AppImage, PrintPilot-MCP,
   _internal_mcp/, plugin-dsh/, LEIA-ME-Linux.txt.
 - Ficheiros Windows: PrintPilot.exe, PrintPilot-MCP.exe, _internal/,
   _internal_mcp/, plugin-dsh/, LEIA-ME.txt.

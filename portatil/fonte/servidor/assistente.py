@@ -76,6 +76,7 @@ def _padrao() -> dict:
         "slicer_exe": "",
         "slicers_exe": {mid: "" for mid in _ENV_BRAND},
         "verificar_atualizacoes": True,
+        "abrir_no_slicer": True,
         "tema": TEMA_PADRAO,
         "cor_destaque": COR_DESTAQUE_PADRAO,
         "criado_em": None,
@@ -120,8 +121,8 @@ def ler() -> dict:
         )
     if isinstance(obj, dict):
         for k in ("concluido", "impressora", "impressora_id", "marca", "marca_id", "backend", "slicer",
-                  "perfil_id", "bico_mm", "slicer_exe", "verificar_atualizacoes", "tema", "cor_destaque",
-                  "criado_em", "atualizado_em"):
+                  "perfil_id", "bico_mm", "slicer_exe", "verificar_atualizacoes", "abrir_no_slicer",
+                  "tema", "cor_destaque", "criado_em", "atualizado_em"):
             if k in obj:
                 cfg[k] = obj[k]
     base = base_slicer(cfg.get("impressora")) or base_slicer(cfg.get("impressora_id")) or IMPRESSORA_PADRAO
@@ -146,6 +147,10 @@ def ler() -> dict:
     if str(cfg.get("cor_destaque")) not in CORES_DESTAQUE:
         cfg["cor_destaque"] = COR_DESTAQUE_PADRAO
     cfg["concluido"] = bool(cfg.get("concluido"))
+    # Preferência de abertura automática (v0.9.2 Fase 3): ausente/antigo = True
+    # para manter o comportamento das versões anteriores.
+    if not isinstance(cfg.get("abrir_no_slicer"), bool):
+        cfg["abrir_no_slicer"] = True
     return cfg
 
 
@@ -377,6 +382,12 @@ def guardar(dados: dict) -> dict:
         cfg["concluido"] = bool(dados.get("concluido"))
     if "verificar_atualizacoes" in dados:
         cfg["verificar_atualizacoes"] = bool(dados.get("verificar_atualizacoes"))
+    if "abrir_no_slicer" in dados:
+        valor_abrir = dados.get("abrir_no_slicer")
+        if not isinstance(valor_abrir, bool):
+            raise ErroPreparacao("abrir-no-slicer-invalido",
+                                 "A preferência de abertura automática tem de ser verdadeira ou falsa.")
+        cfg["abrir_no_slicer"] = valor_abrir
     if "tema" in dados:
         if dados.get("tema") not in TEMAS:
             raise ErroPreparacao("tema-invalido", "O tema tem de ser «claro» ou «escuro».")

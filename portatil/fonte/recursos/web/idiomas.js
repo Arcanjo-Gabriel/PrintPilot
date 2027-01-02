@@ -1,4 +1,4 @@
-/* PrintPilot 0.9.1 — interface em português, inglês e francês. */
+/* PrintPilot 0.9.2 — interface em português, inglês e francês. */
 (function () {
   'use strict';
 
@@ -2461,7 +2461,7 @@
     "Não foi possível exportar o diagnóstico.": "Could not export diagnostics.",
     "Não foi possível exportar o diagnóstico agora.": "Could not export diagnostics now.",
     "Não consegui abrir a pasta.": "Could not open the folder.",
-    "Gera um único ficheiro de texto pronto a enviar para reportar um bug. Antes de gravar, remove tokens e chaves e substitui o nome de utilizador por <utilizador> nos caminhos; nunca inclui ficheiros 3MF, modelos nem dados pessoais.": "Generates a single text file ready to send to report a bug. Before saving, it removes tokens and keys and replaces the user name with <utilizador> in paths; it never includes 3MF files, models or personal data.",
+    "Gera um único ficheiro de texto pronto a enviar para reportar um bug. O relatório é guardado apenas na pasta interna do PrintPilot (dados/diagnosticos), nunca em Downloads. Antes de gravar, remove tokens e chaves e substitui o nome de utilizador por <utilizador> nos caminhos; nunca inclui ficheiros 3MF, modelos nem dados pessoais.": "Generates a single text file ready to send to report a bug. The report is saved only inside PrintPilot's internal folder (dados/diagnosticos), never in Downloads. Before saving, it removes tokens and keys and replaces the user name with <utilizador> in paths; it never includes 3MF files, models or personal data.",
     "Geometria e tabuleiros": "Geometry and plates",
     "A malha está fechada e válida.": "The mesh is closed and valid.",
     "A malha tem problemas de topologia que podem impedir a simplificação.": "The mesh has topology problems that may prevent simplification.",
@@ -2538,6 +2538,19 @@
     "Tabuleiro": "Plate",
     "Peças:": "Parts:",
     "Torre de preparo": "Prime tower",
+    "Pré-visualização 2D do tabuleiro": "2D preview of the plate",
+    "Normal": "Normal",
+    "Não manifold": "Non-manifold",
+    "Pintada": "Painted",
+    "Altura de camada diferente": "Different layer height",
+    "Estados das peças:": "Part states:",
+    "Passa o rato ou foca uma peça para ver os detalhes.": "Hover over or focus a part to see the details.",
+    "Detalhes da peça": "Part details",
+    "Nome:": "Name:",
+    "Cor:": "Colour:",
+    "Altura de camada:": "Layer height:",
+    "Estado:": "State:",
+    "Arestas não manifold:": "Non-manifold edges:",
     "Fatiamento de teste evitado por segurança": "Test slicing skipped for safety",
     "O ficheiro novo passou a validação estrutural e o original ficou intacto. O slicer não foi aberto automaticamente.": "The new file passed structural validation and the original is intact. The slicer was not opened automatically.",
     "O ficheiro preparado está pronto. Usa o botão «Abrir no slicer» para o abrires e confirmares no slicer; a validação estrutural já passou.": "The prepared file is ready. Use the «Open in slicer» button to open it and check it in the slicer; structural validation has already passed.",
@@ -2599,7 +2612,241 @@
     "O ficheiro original nunca é alterado; confirma as peças reparadas no slicer antes de imprimir.": "The original file is never changed; check the repaired parts in the slicer before printing.",
     "triângulos no 3MF": "triangles in the 3MF",
     "A ligar ao PrintPilot…": "Connecting to PrintPilot…",
-    "A aguardar que o servidor local fique pronto. Isto pode levar alguns segundos.": "Waiting for the local server to be ready. This may take a few seconds."
+    "A aguardar que o servidor local fique pronto. Isto pode levar alguns segundos.": "Waiting for the local server to be ready. This may take a few seconds.",
+    "Otimizador de parâmetros de impressão": "Print parameter optimiser",
+    "Opcional e desligado por omissão: escolhe só os pacotes que queres aplicar à cópia nova. O ficheiro original fica intacto e cada parâmetro alterado aparece na tabela abaixo, com o motivo.": "Optional and off by default: choose only the packages you want to apply to the new copy. The original file stays untouched and every changed parameter appears in the table below, with the reason.",
+    "Material detetado:": "Detected material:",
+    "Altura de camada não declarada.": "Layer height not declared.",
+    "Material não detetado: as regras que dependem do material não são aplicadas.": "Material not detected: the rules that depend on the material are not applied.",
+    "Slicer de destino:": "Target slicer:",
+    "Não disponível:": "Not available:",
+    "Parâmetros que o otimizador vai mudar": "Parameters the optimiser will change",
+    "Sem alterações propostas pelo otimizador para este ficheiro.": "No changes proposed by the optimiser for this file.",
+    "Aplicado na cópia nova:": "Applied to the new copy:",
+    "Otimizador de parâmetros (opt-in)": "Print parameter optimiser (opt-in)",
+    "Suportes em árvore fáceis de destacar": "Easy-to-remove tree supports",
+    "Só atua quando o 3MF já tem suportes ativos. Ajusta a folga Z superior, as camadas e o espaçamento de interface e prefere suportes só na mesa.": "Only acts when the 3MF already has supports enabled. Adjusts the top Z clearance, interface layers and spacing, and prefers supports on the build plate only.",
+    "Preenchimento seguro e acabamento limpo": "Safe infill and clean finish",
+    "Troca preenchimentos com cruzamentos (grid, triangles, cubic) por gyroid, folga o brim se estiver ativo e suaviza velocidades excessivas de parede externa e saliências.": "Replaces crossing infill patterns (grid, triangles, cubic) with gyroid, loosens the brim if active, and tempers excessive outer wall and overhang speeds.",
+    "Poupança de filamento em multicor": "Filament saving in multicolour",
+    "Ativa a purga para o preenchimento em projetos multicor para poupar filamento. Não recomendado para peças brancas ou translúcidas.": "Enables flush into infill for multicolour projects to save filament. Not recommended for white or translucent parts.",
+    "Folga Z superior": "Top Z clearance",
+    "Camadas de interface no topo": "Top interface layers",
+    "Espaçamento de interface": "Interface spacing",
+    "Suportes só na mesa": "Supports on build plate only",
+    "Folga entre o brim e o objeto": "Brim-object gap",
+    "Velocidade da parede externa": "Outer wall speed",
+    "Velocidade em saliências": "Overhang speed",
+    "Purga para o preenchimento": "Flush into infill",
+    "Não recomendado para peças brancas ou translúcidas: a purga no preenchimento pode aparecer através da peça.": "Not recommended for white or translucent parts: flushing into infill may show through the part.",
+    "Folga Z superior ajustada para cerca de 1,1× a altura de camada com PLA, para descolar sem fundir na peça.": "Top Z clearance set to about 1.1× the layer height for PLA, so supports detach without fusing to the part.",
+    "Folga Z superior ajustada para cerca de 1,25× a altura de camada com PETG, mais folgada dentro da margem segura.": "Top Z clearance set to about 1.25× the layer height for PETG, looser within the safe margin.",
+    "Camadas de interface no topo ajustadas para 2, para uma superfície de apoio limpa e fácil de destacar.": "Top interface layers set to 2 for a clean support surface that detaches easily.",
+    "Espaçamento de interface aumentado para descolar mais facilmente, mantendo o apoio estável.": "Interface spacing increased for easier detachment while keeping the support stable.",
+    "Suportes preferidos apenas na mesa, quando o slicer o permite, para simplificar a remoção.": "Supports preferred on the build plate only, where the slicer allows it, to simplify removal.",
+    "Padrão de preenchimento que cruza linhas na mesma camada substituído por gyroid, para o bico não raspar nas interseções.": "Infill pattern that crosses lines on the same layer replaced with gyroid, so the nozzle does not scrape the intersections.",
+    "Folga entre o brim e o objeto aumentada para descolar à mão sem perder aderência.": "Brim-object gap increased to detach by hand without losing adhesion.",
+    "Velocidade da parede externa acima do limiar seguro suavizada para 120 mm/s.": "Outer wall speed above the safe threshold lowered to 120 mm/s.",
+    "Velocidade em saliências acima do limiar seguro suavizada.": "Overhang speed above the safe threshold lowered.",
+    "Purga para o preenchimento ativada para poupar filamento. Não recomendado para peças brancas ou translúcidas.": "Flush into infill enabled to save filament. Not recommended for white or translucent parts.",
+    "O 3MF não tem suportes ativos: os suportes não são ligados automaticamente.": "The 3MF has no supports enabled: supports are not turned on automatically.",
+    "O 3MF não declara se tem suportes ativos: a regra não é aplicada.": "The 3MF does not state whether supports are enabled: the rule is not applied.",
+    "Material não detetado no 3MF: a folga Z não foi alterada.": "Material not detected in the 3MF: the Z clearance was not changed.",
+    "Materiais mistos no 3MF: a folga Z não foi alterada por segurança.": "Mixed materials in the 3MF: the Z clearance was not changed for safety.",
+    "Material fora de PLA/PETG: a folga Z não foi alterada por segurança.": "Material other than PLA/PETG: the Z clearance was not changed for safety.",
+    "Altura de camada ausente ou inválida: a folga Z não foi alterada.": "Missing or invalid layer height: the Z clearance was not changed.",
+    "Altura de camada fora dos limites seguros (0,04–0,32 mm): a folga Z não foi alterada.": "Layer height outside the safe range (0.04–0.32 mm): the Z clearance was not changed.",
+    "Chave não suportada por este slicer: ignorada.": "Key not supported by this slicer: ignored.",
+    "Chave em falta no perfil de destino: ignorada.": "Key missing from the target profile: ignored.",
+    "Brim não está ativo: a folga do brim não é alterada.": "Brim is not active: the brim gap is not changed.",
+    "O preenchimento já é gyroid: mantido.": "Infill is already gyroid: kept.",
+    "Velocidade já dentro do limiar seguro: mantida.": "Speed already within the safe threshold: kept.",
+    "Projeto monocor: a purga para o preenchimento não se aplica.": "Single-colour project: flush into infill does not apply.",
+    "Família de slicer desconhecida: o otimizador não é aplicado.": "Unknown slicer family: the optimiser is not applied.",
+    "O ficheiro já tem a configuração recomendada.": "The file already has the recommended configuration.",
+    "Nenhuma regra pôde ser aplicada com segurança com os dados disponíveis.": "No rule could be applied safely with the available data.",
+    "Valor atual ilegível: a regra não é aplicada.": "Current value unreadable: the rule is not applied.",
+    "Nada a alterar neste pacote.": "Nothing to change in this package.",
+    "Regras ignoradas:": "Ignored rules:",
+    "sem regra segura para este ficheiro.": "no safe rule for this file.",
+    "Predefinições rápidas": "Quick presets",
+    "Guarda até 8 combinações de trabalho e aplica-as com um clique. As predefinições nunca guardam segredos nem chaves de IA; o ficheiro original e os planos já preparados não são alterados.": "Save up to 8 work combinations and apply them with one click. Quick presets never store secrets or AI keys; the original file and already prepared plans are not changed.",
+    "A carregar as predefinições…": "Loading quick presets…",
+    "Não consegui carregar as predefinições. Nada foi alterado.": "Could not load the quick presets. Nothing was changed.",
+    "Ainda não há predefinições guardadas. Guarda a configuração atual para a reutilizares com um clique.": "No quick presets saved yet. Save the current setup to reuse it with one click.",
+    "A aplicar…": "Applying…",
+    "Aplicar": "Apply",
+    "Renomear": "Rename",
+    "Eliminar": "Delete",
+    "Bico:": "Nozzle:",
+    "Objetivo:": "Goal:",
+    "Filamento:": "Filament:",
+    "Otimizador:": "Optimiser:",
+    "Multicor": "Multi-colour",
+    "Sem abertura automática": "No automatic opening",
+    "Abrir no slicer automaticamente": "Open in slicer automatically",
+    "Reorganizar tabuleiros": "Rearrange plates",
+    "Reparar a malha": "Repair mesh",
+    "Reparação seletiva": "Selective repair",
+    "Abrir no slicer automaticamente depois de validar": "Open in slicer automatically after validating",
+    "Nome da nova predefinição": "Name of the new quick preset",
+    "Guardar configuração atual": "Save current setup",
+    "O limite de 8 predefinições foi atingido. Elimina uma predefinição antes de guardares outra.": "The limit of 8 quick presets has been reached. Delete a quick preset before saving another one.",
+    "Abertura automática ligada.": "Automatic opening on.",
+    "Abertura automática desligada.": "Automatic opening off.",
+    "Indica um nome para a predefinição.": "Enter a name for the quick preset.",
+    "Predefinição guardada.": "Quick preset saved.",
+    "Não consegui guardar a predefinição.": "Could not save the quick preset.",
+    "Predefinição aplicada, com pontos por aplicar.": "Quick preset applied, with some items not applied.",
+    "Predefinição aplicada, mas nem tudo ficou ativo. Vê os avisos no bloco de predefinições.": "Quick preset applied, but not everything is active. See the warnings in the quick presets block.",
+    "Predefinição aplicada.": "Quick preset applied.",
+    "Não consegui aplicar a predefinição.": "Could not apply the quick preset.",
+    "Renomear ou atualizar predefinição": "Rename or update quick preset",
+    "Renomear só muda o nome. Atualizar com a configuração atual substitui também a impressora, o filamento e as opções de trabalho guardadas; os planos e ficheiros já preparados não são alterados.": "Renaming only changes the name. Updating with the current setup also replaces the saved printer, filament and work options; already prepared plans and files are not changed.",
+    "Guardar nome": "Save name",
+    "Atualizar com a configuração atual": "Update with current setup",
+    "Predefinição atualizada com a configuração atual.": "Quick preset updated with the current setup.",
+    "Nome da predefinição atualizado.": "Quick preset name updated.",
+    "Predefinição atualizada.": "Quick preset updated.",
+    "Eliminar esta predefinição?": "Delete this quick preset?",
+    "A predefinição deixa de estar disponível para aplicação imediata. Os planos e ficheiros já preparados não são alterados.": "The quick preset will no longer be available for one-click apply. Already prepared plans and files are not changed.",
+    "Predefinição": "Quick preset",
+    "Predefinição eliminada.": "Quick preset deleted.",
+    "Nome da predefinição": "Quick preset name",
+    "A máquina da predefinição não está disponível neste estado: impressora, perfil e bico ficaram como estavam.": "The quick preset machine is not available in this state: printer, profile and nozzle were left as they were.",
+    "Não foi possível guardar o filamento: os slots ficaram como estavam.": "Could not save the filament: the slots were left as they were.",
+    "Reorganização de tabuleiros indisponível para este ficheiro: não foi ativada.": "Plate rearrangement is not available for this file: it was not enabled.",
+    "Reparação da malha indisponível para este ficheiro: não foi ativada.": "Mesh repair is not available for this file: it was not enabled.",
+    "Algumas peças da reparação seletiva não existem ou não são reparáveis neste ficheiro: essas ficaram por selecionar.": "Some selective repair parts do not exist or cannot be repaired in this file: those were left unselected.",
+    "Alguns pacotes do otimizador não estão disponíveis para este ficheiro: esses ficaram desligados.": "Some optimiser packages are not available for this file: those were left off.",
+    "Uma opção da predefinição não pôde ser aplicada.": "One quick preset option could not be applied.",
+    "Predefinição aplicada, mas há opções por aplicar:": "Quick preset applied, but some options could not be applied:",
+    "Não consegui concluir a operação de predefinições": "Could not complete the quick presets operation",
+    "A predefinição guardada tem opções que este ficheiro não permite; essas ficaram por aplicar.": "The saved quick preset has options this file does not allow; those were left unapplied.",
+    "Ficheiro validado. A abertura automática está desligada; usa «Abrir no slicer» para o abrires.": "File validated. Automatic opening is off; use “Open in slicer” to open it.",
+    "Validar o ficheiro": "Validate the file",
+    "Confirmar e validar": "Confirm and validate",
+    "Este plano já criou um ficheiro novo. Vou validar esse mesmo ficheiro sem abrir o slicer; a abertura automática está desligada. O original continua intacto. Nunca imprimo.": "This plan has already created a new file. I will validate that same file without opening the slicer; automatic opening is off. The original stays intact. I never print.",
+    "Ao confirmar, crio um ficheiro novo; o original fica intacto. Valido o mesmo ficheiro sem abrir o slicer; a abertura automática está desligada. Nunca imprimo.": "On confirming, I create a new file; the original stays intact. I validate the same file without opening the slicer; automatic opening is off. I never print.",
+    "O ficheiro está validado e a abertura automática está desligada. Usa o botão «Abrir no slicer» quando quiseres abri-lo.": "The file is validated and automatic opening is off. Use the “Open in slicer” button when you want to open it.",
+    "Não consegui carregar as predefinições.": "Could not load the quick presets.",
+    "Configuração atual que será guardada": "Current setup that will be saved",
+    "O plano atual já criou um ficheiro novo: a reorganização, a reparação e o otimizador ficam guardados para o próximo plano e não alteram o ficheiro já criado.": "The current plan has already created a new file: rearrangement, repair and optimiser are kept for the next plan and do not change the file already created.",
+    "A impressora ou o bico mudou: o plano atual foi calculado com a máquina anterior. Volta ao início e usa «Rever resumo» para o recalcular antes de aplicar.": "The printer or nozzle has changed: the current plan was calculated for the previous machine. Go back to the start and use “Review summary” to recalculate it before applying.",
+    "Pendente": "Pending",
+    "A processar…": "Processing…",
+    "Concluído": "Completed",
+    "Requer decisão": "Needs a decision",
+    "Erro controlado": "Controlled error",
+    "Cancelado": "Cancelled",
+    "3MF novo preparado, validado e fatiado; o original ficou intacto.": "New 3MF prepared, validated and sliced; the original stayed intact.",
+    "3MF novo preparado e validado estruturalmente; o slicer não está instalado, por isso não houve fatiamento de teste.": "New 3MF prepared and structurally validated; the slicer is not installed, so there was no test slicing.",
+    "3MF novo preparado e validado estruturalmente; o fatiamento de teste foi evitado por segurança.": "New 3MF prepared and structurally validated; test slicing was skipped for safety.",
+    "3MF novo preparado e validado estruturalmente; o fatiamento de teste não passou.": "New 3MF prepared and structurally validated; test slicing did not pass.",
+    "O plano e o diagnóstico ficaram guardados; este item espera uma decisão sobre a reparação.": "The plan and diagnosis were kept; this item is waiting for a decision about repair.",
+    "O plano para este item tem bloqueios; nada foi aplicado.": "The plan for this item has blockers; nothing was applied.",
+    "Cancelado antes de ser processado.": "Cancelled before it was processed.",
+    "A execução anterior foi interrompida; revê este item antes de tentar de novo.": "The previous run was interrupted; review this item before trying again.",
+    "O 3MF novo foi criado, mas a validação não foi concluída; nada foi aberto no slicer.": "The new 3MF was created, but validation was not completed; nothing was opened in the slicer.",
+    "O 3MF novo foi criado, mas a validação estrutural falhou; não pode ser aberto.": "The new 3MF was created, but structural validation failed; it cannot be opened.",
+    "Não foi possível preparar este item; os restantes não foram afetados.": "This item could not be prepared; the remaining items were not affected.",
+    "Ainda não foi processado.": "Not processed yet.",
+    "Só foram adicionados ficheiros .3mf, até 20 no total.": "Only .3mf files were added, up to 20 in total.",
+    "Só foram adicionados ficheiros .3mf.": "Only .3mf files were added.",
+    "Não consegui carregar o lote.": "Could not load the batch.",
+    "Indica pelo menos um ficheiro .3mf para preparar em lote.": "Choose at least one .3mf file to prepare in a batch.",
+    "Escolhe uma predefinição rápida para este lote.": "Choose a quick preset for this batch.",
+    "O programa não devolveu os dados de um ficheiro enviado.": "The program did not return the data of an uploaded file.",
+    "A criar o lote…": "Creating the batch…",
+    "O programa não devolveu o lote criado.": "The program did not return the created batch.",
+    "Lote concluído.": "Batch completed.",
+    "Não consegui preparar o lote.": "Could not prepare the batch.",
+    "A retomar sem reparar a malha…": "Resuming without repairing the mesh…",
+    "A malha original das peças em causa ficou intacta; o ficheiro novo foi criado a partir do mesmo plano.": "The original mesh of the affected parts stayed intact; the new file was created from the same plan.",
+    "Não consegui retomar este item.": "Could not resume this item.",
+    "A abrir no slicer…": "Opening in the slicer…",
+    "Ficheiro aberto no slicer.": "File opened in the slicer.",
+    "Não consegui abrir o ficheiro no slicer.": "Could not open the file in the slicer.",
+    "Cancelar este lote?": "Cancel this batch?",
+    "Os itens ainda pendentes ficam cancelados. Os itens já preparados e os ficheiros originais não são alterados.": "Pending items will be cancelled. Items already prepared and the original files will not be changed.",
+    "Cancelar lote": "Cancel batch",
+    "Manter lote": "Keep batch",
+    "Lote cancelado.": "Batch cancelled.",
+    "Não consegui cancelar o lote.": "Could not cancel the batch.",
+    "Limpar o registo deste lote?": "Clear this batch record?",
+    "O registo do lote é removido. Os ficheiros preparados, os planos e os originais ficam no disco e não são alterados.": "The batch record is removed. Prepared files, plans and originals stay on disk and are not changed.",
+    "Limpar registo do lote": "Clear batch record",
+    "Manter registo": "Keep record",
+    "Registo do lote removido.": "Batch record removed.",
+    "Não consegui limpar o registo do lote.": "Could not clear the batch record.",
+    "Ficheiros .3mf para o lote": ".3mf files for the batch",
+    "O lote só aceita ficheiros .3mf (máximo 20). Os ficheiros originais não são alterados.": "The batch only accepts .3mf files (maximum 20). The original files are not changed.",
+    "Larga aqui um ou mais ficheiros .3mf": "Drop one or more .3mf files here",
+    "Escolher ficheiros .3mf para o lote": "Choose .3mf files for the batch",
+    "Nenhum slicer foi aberto automaticamente. Cada abertura é feita individualmente pelo botão «Abrir no slicer».": "No slicer was opened automatically. Each opening is done individually with the “Open in slicer” button.",
+    "Nenhum ficheiro escolhido.": "No file chosen.",
+    "Ficheiros escolhidos: ": "Files chosen: ",
+    "Remover ": "Remove ",
+    "Configuração ativa": "Active setup",
+    "Predefinição rápida": "Quick preset",
+    "Predefinição rápida (nenhuma guardada)": "Quick preset (none saved)",
+    "Configuração a usar neste lote": "Setup to use for this batch",
+    "Abre a configuração no momento em que iniciares o lote; a configuração global não é alterada.": "Uses the setup as it is when you start the batch; the global setup is not changed.",
+    "Configuração do lote": "Batch setup",
+    "Abertura manual no slicer (o lote nunca abre sozinho)": "Manual opening in the slicer (the batch never opens it)",
+    "Otimizador de parâmetros de impressão (opcional)": "Print parameter optimiser (optional)",
+    "Só os pacotes disponíveis para cada ficheiro são aplicados; os restantes são ignorados com aviso.": "Only packages available for each file are applied; the others are skipped with a warning.",
+    "A enviar e a preparar…": "Sending and preparing…",
+    "A preparar o lote…": "Preparing the batch…",
+    "Iniciar preparação em lote": "Start batch preparation",
+    "Diagnóstico da reparação": "Repair diagnosis",
+    "A reparação automática segura não pode ser aplicada às peças em causa. O plano e o diagnóstico ficaram guardados; podes continuar sem reparar a malha.": "Safe automatic repair cannot be applied to the affected parts. The plan and diagnosis were kept; you can continue without repairing the mesh.",
+    "A reparação local falhou sem alterar o original. Podes continuar sem reparar as peças em causa.": "Local repair failed without changing the original. You can continue without repairing the affected parts.",
+    "Problemas detetados: ": "Problems found: ",
+    "Ver diagnóstico por peça": "View diagnosis per part",
+    "Sem descrição detalhada.": "No detailed description.",
+    "Operação pedida: ": "Requested operation: ",
+    "reparação simples": "simple repair",
+    "reparação seletiva por peça": "selective repair per part",
+    "Continuar sem reparar": "Continue without repairing",
+    "Avisos deste item": "Warnings for this item",
+    "Validação estrutural confirmada": "Structural validation passed",
+    "Validação estrutural falhou": "Structural validation failed",
+    "Fatiamento de teste confirmado": "Test slicing passed",
+    "Fatiamento de teste não concluído": "Test slicing not completed",
+    "O ficheiro novo está preparado e validado estruturalmente, mas sem o slicer não houve fatiamento de teste; o botão de abrir fica bloqueado até uma validação completa.": "The new file is prepared and structurally validated, but without the slicer there was no test slicing; the open button stays blocked until full validation.",
+    "Caminho do ficheiro preparado": "Prepared file path",
+    "Resultado do lote": "Batch result",
+    "Em curso": "In progress",
+    "A cancelar…": "Cancelling…",
+    "A limpar…": "Clearing…",
+    "Lotes guardados": "Saved batches",
+    "A carregar o lote…": "Loading the batch…",
+    "Sem lotes guardados.": "No saved batches.",
+    "Abrir": "Open",
+    "Vários ficheiros, o mesmo cuidado": "Several files, the same care",
+    "Preparação em lote": "Batch preparation",
+    "Escolhe até 20 ficheiros .3mf, uma configuração e corre a preparação em sequência. Cada item é isolado: um bloqueio ou decisão num ficheiro não para os restantes nem altera os originais.": "Choose up to 20 .3mf files and a setup, then run preparation one after another. Each item is isolated: a blocker or decision in one file does not stop the others or change the originals.",
+    "Novo lote": "New batch",
+    "preparado-validado": "New 3MF prepared, validated and sliced; the original stayed intact.",
+    "preparado-sem-slicer": "New 3MF prepared and structurally validated; the slicer is not installed, so there was no test slicing.",
+    "preparado-fatiamento-prevenido": "New 3MF prepared and structurally validated; test slicing was skipped for safety.",
+    "preparado-fatiamento-falhou": "New 3MF prepared and structurally validated; test slicing did not pass.",
+    "requer_decisao": "The plan and diagnosis were kept; this item is waiting for a decision about repair.",
+    "plano-bloqueado": "The plan for this item has blockers; nothing was applied.",
+    "cancelado": "Cancelled before it was processed.",
+    "interrompido": "The previous run was interrupted; review this item before trying again.",
+    "validacao-nao-concluida": "The new 3MF was created, but validation was not completed; nothing was opened in the slicer.",
+    "validacao-estrutural-falhou": "The new 3MF was created, but structural validation failed; it cannot be opened.",
+    "erro": "This item could not be prepared; the remaining items were not affected.",
+    "pendente": "Not processed yet.",
+    "a_processar": "Processing…",
+    "Lote": "Batch",
+    "Aviso": "Warning",
+    "Erro": "Error",
+    "Info": "Info",
+    "Total de itens": "Total items",
+    "O 3MF novo foi criado e validado estruturalmente, mas o fatiamento de teste não passou; não pode ser aberto.": "The new 3MF was created and structurally validated, but test slicing did not pass; it cannot be opened."
   },
   "fr": {
     "LLM local (Ollama, LM Studio, llama.cpp)": "LLM local (Ollama, LM Studio, llama.cpp)",
@@ -5053,7 +5300,7 @@
     "Não foi possível exportar o diagnóstico.": "Impossible d'exporter le diagnostic.",
     "Não foi possível exportar o diagnóstico agora.": "Impossible d'exporter le diagnostic maintenant.",
     "Não consegui abrir a pasta.": "Impossible d'ouvrir le dossier.",
-    "Gera um único ficheiro de texto pronto a enviar para reportar um bug. Antes de gravar, remove tokens e chaves e substitui o nome de utilizador por <utilizador> nos caminhos; nunca inclui ficheiros 3MF, modelos nem dados pessoais.": "Génère un seul fichier texte prêt à envoyer pour signaler un bug. Avant l'enregistrement, il supprime les jetons et les clés et remplace le nom d'utilisateur par <utilizador> dans les chemins ; il n'inclut jamais de fichiers 3MF, de modèles ni de données personnelles.",
+    "Gera um único ficheiro de texto pronto a enviar para reportar um bug. O relatório é guardado apenas na pasta interna do PrintPilot (dados/diagnosticos), nunca em Downloads. Antes de gravar, remove tokens e chaves e substitui o nome de utilizador por <utilizador> nos caminhos; nunca inclui ficheiros 3MF, modelos nem dados pessoais.": "Génère un seul fichier texte prêt à envoyer pour signaler un bug. Le rapport est enregistré uniquement dans le dossier interne de PrintPilot (dados/diagnosticos), jamais dans Downloads. Avant l'enregistrement, il supprime les jetons et les clés et remplace le nom d'utilisateur par <utilizador> dans les chemins ; il n'inclut jamais de fichiers 3MF, de modèles ni de données personnelles.",
     "Geometria e tabuleiros": "Géométrie et plateaux",
     "A malha está fechada e válida.": "Le maillage est fermé et valide.",
     "A malha tem problemas de topologia que podem impedir a simplificação.": "Le maillage présente des problèmes de topologie qui peuvent empêcher la simplification.",
@@ -5130,6 +5377,19 @@
     "Tabuleiro": "Plateau",
     "Peças:": "Pièces :",
     "Torre de preparo": "Tour de préparation",
+    "Pré-visualização 2D do tabuleiro": "Aperçu 2D du plateau",
+    "Normal": "Normal",
+    "Não manifold": "Non manifold",
+    "Pintada": "Peinte",
+    "Altura de camada diferente": "Hauteur de couche différente",
+    "Estados das peças:": "États des pièces :",
+    "Passa o rato ou foca uma peça para ver os detalhes.": "Survolez ou sélectionnez une pièce pour afficher les détails.",
+    "Detalhes da peça": "Détails de la pièce",
+    "Nome:": "Nom :",
+    "Cor:": "Couleur :",
+    "Altura de camada:": "Hauteur de couche :",
+    "Estado:": "État :",
+    "Arestas não manifold:": "Arêtes non manifold :",
     "Fatiamento de teste evitado por segurança": "Tranchage de test évité par sécurité",
     "O ficheiro novo passou a validação estrutural e o original ficou intacto. O slicer não foi aberto automaticamente.": "Le nouveau fichier a passé la validation structurelle et l'original est intact. Le slicer n'a pas été ouvert automatiquement.",
     "O ficheiro preparado está pronto. Usa o botão «Abrir no slicer» para o abrires e confirmares no slicer; a validação estrutural já passou.": "Le fichier préparé est prêt. Utilisez le bouton « Ouvrir dans slicer » pour l'ouvrir et le vérifier dans le slicer ; la validation structurelle a déjà réussi.",
@@ -5191,7 +5451,241 @@
     "O ficheiro original nunca é alterado; confirma as peças reparadas no slicer antes de imprimir.": "Le fichier d'origine n'est jamais modifié ; vérifiez les pièces réparées dans le slicer avant d'imprimer.",
     "triângulos no 3MF": "triangles dans le 3MF",
     "A ligar ao PrintPilot…": "Connexion à PrintPilot…",
-    "A aguardar que o servidor local fique pronto. Isto pode levar alguns segundos.": "En attente que le serveur local soit prêt. Cela peut prendre quelques secondes."
+    "A aguardar que o servidor local fique pronto. Isto pode levar alguns segundos.": "En attente que le serveur local soit prêt. Cela peut prendre quelques secondes.",
+    "Otimizador de parâmetros de impressão": "Optimiseur de paramètres d'impression",
+    "Opcional e desligado por omissão: escolhe só os pacotes que queres aplicar à cópia nova. O ficheiro original fica intacto e cada parâmetro alterado aparece na tabela abaixo, com o motivo.": "Facultatif et désactivé par défaut : choisissez uniquement les modules à appliquer à la nouvelle copie. Le fichier d'origine reste intact et chaque paramètre modifié figure dans le tableau ci-dessous, avec la raison.",
+    "Material detetado:": "Matériau détecté :",
+    "Altura de camada não declarada.": "Hauteur de couche non déclarée.",
+    "Material não detetado: as regras que dependem do material não são aplicadas.": "Matériau non détecté : les règles dépendant du matériau ne sont pas appliquées.",
+    "Slicer de destino:": "Slicer cible :",
+    "Não disponível:": "Non disponible :",
+    "Parâmetros que o otimizador vai mudar": "Paramètres que l'optimiseur va modifier",
+    "Sem alterações propostas pelo otimizador para este ficheiro.": "Aucune modification proposée par l'optimiseur pour ce fichier.",
+    "Aplicado na cópia nova:": "Appliqué à la nouvelle copie :",
+    "Otimizador de parâmetros (opt-in)": "Optimiseur de paramètres (opt-in)",
+    "Suportes em árvore fáceis de destacar": "Supports en arbre faciles à retirer",
+    "Só atua quando o 3MF já tem suportes ativos. Ajusta a folga Z superior, as camadas e o espaçamento de interface e prefere suportes só na mesa.": "N'agit que si le 3MF a déjà des supports actifs. Ajuste le jeu Z supérieur, les couches et l'espacement d'interface, et privilégie les supports uniquement sur le plateau.",
+    "Preenchimento seguro e acabamento limpo": "Remplissage sûr et finition propre",
+    "Troca preenchimentos com cruzamentos (grid, triangles, cubic) por gyroid, folga o brim se estiver ativo e suaviza velocidades excessivas de parede externa e saliências.": "Remplace les remplissages à lignes croisées (grid, triangles, cubic) par gyroid, desserre la bordure si elle est active et tempère les vitesses excessives de paroi externe et de surplomb.",
+    "Poupança de filamento em multicor": "Économie de filament en multicolore",
+    "Ativa a purga para o preenchimento em projetos multicor para poupar filamento. Não recomendado para peças brancas ou translúcidas.": "Active la purge dans le remplissage pour les projets multicolores afin d'économiser du filament. Déconseillé pour les pièces blanches ou translucides.",
+    "Folga Z superior": "Jeu Z supérieur",
+    "Camadas de interface no topo": "Couches d'interface supérieures",
+    "Espaçamento de interface": "Espacement d'interface",
+    "Suportes só na mesa": "Supports uniquement sur le plateau",
+    "Folga entre o brim e o objeto": "Jeu bordure-objet",
+    "Velocidade da parede externa": "Vitesse de paroi externe",
+    "Velocidade em saliências": "Vitesse en surplomb",
+    "Purga para o preenchimento": "Purge dans le remplissage",
+    "Não recomendado para peças brancas ou translúcidas: a purga no preenchimento pode aparecer através da peça.": "Déconseillé pour les pièces blanches ou translucides : la purge dans le remplissage peut apparaître à travers la pièce.",
+    "Folga Z superior ajustada para cerca de 1,1× a altura de camada com PLA, para descolar sem fundir na peça.": "Jeu Z supérieur réglé à environ 1,1× la hauteur de couche pour le PLA, pour détacher sans souder à la pièce.",
+    "Folga Z superior ajustada para cerca de 1,25× a altura de camada com PETG, mais folgada dentro da margem segura.": "Jeu Z supérieur réglé à environ 1,25× la hauteur de couche pour le PETG, plus lâche dans la marge sûre.",
+    "Camadas de interface no topo ajustadas para 2, para uma superfície de apoio limpa e fácil de destacar.": "Couches d'interface supérieures réglées à 2 pour une surface d'appui propre et facile à détacher.",
+    "Espaçamento de interface aumentado para descolar mais facilmente, mantendo o apoio estável.": "Espacement d'interface augmenté pour un détachement plus facile tout en gardant le support stable.",
+    "Suportes preferidos apenas na mesa, quando o slicer o permite, para simplificar a remoção.": "Supports privilégiés uniquement sur le plateau, lorsque le slicer le permet, pour simplifier le retrait.",
+    "Padrão de preenchimento que cruza linhas na mesma camada substituído por gyroid, para o bico não raspar nas interseções.": "Motif de remplissage croisant les lignes sur une même couche remplacé par gyroid, pour que la buse ne racle pas les intersections.",
+    "Folga entre o brim e o objeto aumentada para descolar à mão sem perder aderência.": "Jeu bordure-objet augmenté pour détacher à la main sans perdre l'adhérence.",
+    "Velocidade da parede externa acima do limiar seguro suavizada para 120 mm/s.": "Vitesse de paroi externe au-dessus du seuil sûr réduite à 120 mm/s.",
+    "Velocidade em saliências acima do limiar seguro suavizada.": "Vitesse en surplomb au-dessus du seuil sûr réduite.",
+    "Purga para o preenchimento ativada para poupar filamento. Não recomendado para peças brancas ou translúcidas.": "Purge dans le remplissage activée pour économiser du filament. Déconseillé pour les pièces blanches ou translucides.",
+    "O 3MF não tem suportes ativos: os suportes não são ligados automaticamente.": "Le 3MF n'a pas de supports actifs : les supports ne sont pas activés automatiquement.",
+    "O 3MF não declara se tem suportes ativos: a regra não é aplicada.": "Le 3MF n'indique pas si des supports sont actifs : la règle n'est pas appliquée.",
+    "Material não detetado no 3MF: a folga Z não foi alterada.": "Matériau non détecté dans le 3MF : le jeu Z n'a pas été modifié.",
+    "Materiais mistos no 3MF: a folga Z não foi alterada por segurança.": "Matériaux mixtes dans le 3MF : le jeu Z n'a pas été modifié par sécurité.",
+    "Material fora de PLA/PETG: a folga Z não foi alterada por segurança.": "Matériau autre que PLA/PETG : le jeu Z n'a pas été modifié par sécurité.",
+    "Altura de camada ausente ou inválida: a folga Z não foi alterada.": "Hauteur de couche absente ou invalide : le jeu Z n'a pas été modifié.",
+    "Altura de camada fora dos limites seguros (0,04–0,32 mm): a folga Z não foi alterada.": "Hauteur de couche hors des limites sûres (0,04–0,32 mm) : le jeu Z n'a pas été modifié.",
+    "Chave não suportada por este slicer: ignorada.": "Clé non prise en charge par ce slicer : ignorée.",
+    "Chave em falta no perfil de destino: ignorada.": "Clé absente du profil cible : ignorée.",
+    "Brim não está ativo: a folga do brim não é alterada.": "La bordure n'est pas active : le jeu de bordure n'est pas modifié.",
+    "O preenchimento já é gyroid: mantido.": "Le remplissage est déjà gyroid : conservé.",
+    "Velocidade já dentro do limiar seguro: mantida.": "Vitesse déjà dans le seuil sûr : conservée.",
+    "Projeto monocor: a purga para o preenchimento não se aplica.": "Projet monocolore : la purge dans le remplissage ne s'applique pas.",
+    "Família de slicer desconhecida: o otimizador não é aplicado.": "Famille de slicer inconnue : l'optimiseur n'est pas appliqué.",
+    "O ficheiro já tem a configuração recomendada.": "Le fichier a déjà la configuration recommandée.",
+    "Nenhuma regra pôde ser aplicada com segurança com os dados disponíveis.": "Aucune règle n'a pu être appliquée en toute sécurité avec les données disponibles.",
+    "Valor atual ilegível: a regra não é aplicada.": "Valeur actuelle illisible : la règle n'est pas appliquée.",
+    "Nada a alterar neste pacote.": "Rien à modifier dans ce module.",
+    "Regras ignoradas:": "Règles ignorées :",
+    "sem regra segura para este ficheiro.": "aucune règle sûre pour ce fichier.",
+    "Predefinições rápidas": "Préréglages rapides",
+    "Guarda até 8 combinações de trabalho e aplica-as com um clique. As predefinições nunca guardam segredos nem chaves de IA; o ficheiro original e os planos já preparados não são alterados.": "Enregistrez jusqu’à 8 combinaisons de travail et appliquez-les en un clic. Les préréglages n’enregistrent jamais de secrets ni de clés d’IA ; le fichier d’origine et les plans déjà préparés ne sont pas modifiés.",
+    "A carregar as predefinições…": "Chargement des préréglages rapides…",
+    "Não consegui carregar as predefinições. Nada foi alterado.": "Impossible de charger les préréglages rapides. Rien n’a été modifié.",
+    "Ainda não há predefinições guardadas. Guarda a configuração atual para a reutilizares com um clique.": "Aucun préréglage rapide enregistré pour le moment. Enregistrez la configuration actuelle pour la réutiliser en un clic.",
+    "A aplicar…": "Application…",
+    "Aplicar": "Appliquer",
+    "Renomear": "Renommer",
+    "Eliminar": "Supprimer",
+    "Bico:": "Buse :",
+    "Objetivo:": "Objectif :",
+    "Filamento:": "Filament :",
+    "Otimizador:": "Optimiseur :",
+    "Multicor": "Multicolore",
+    "Sem abertura automática": "Pas d’ouverture automatique",
+    "Abrir no slicer automaticamente": "Ouvrir automatiquement dans le slicer",
+    "Reorganizar tabuleiros": "Réorganiser les plateaux",
+    "Reparar a malha": "Réparer le maillage",
+    "Reparação seletiva": "Réparation sélective",
+    "Abrir no slicer automaticamente depois de validar": "Ouvrir automatiquement dans le slicer après validation",
+    "Nome da nova predefinição": "Nom du nouveau préréglage rapide",
+    "Guardar configuração atual": "Enregistrer la configuration actuelle",
+    "O limite de 8 predefinições foi atingido. Elimina uma predefinição antes de guardares outra.": "La limite de 8 préréglages rapides est atteinte. Supprimez un préréglage rapide avant d’en enregistrer un autre.",
+    "Abertura automática ligada.": "Ouverture automatique activée.",
+    "Abertura automática desligada.": "Ouverture automatique désactivée.",
+    "Indica um nome para a predefinição.": "Indiquez un nom pour le préréglage rapide.",
+    "Predefinição guardada.": "Préréglage rapide enregistré.",
+    "Não consegui guardar a predefinição.": "Impossible d’enregistrer le préréglage rapide.",
+    "Predefinição aplicada, com pontos por aplicar.": "Préréglage rapide appliqué, avec des éléments non appliqués.",
+    "Predefinição aplicada, mas nem tudo ficou ativo. Vê os avisos no bloco de predefinições.": "Préréglage rapide appliqué, mais tout n’est pas actif. Consultez les avertissements dans le bloc des préréglages rapides.",
+    "Predefinição aplicada.": "Préréglage rapide appliqué.",
+    "Não consegui aplicar a predefinição.": "Impossible d’appliquer le préréglage rapide.",
+    "Renomear ou atualizar predefinição": "Renommer ou mettre à jour le préréglage rapide",
+    "Renomear só muda o nome. Atualizar com a configuração atual substitui também a impressora, o filamento e as opções de trabalho guardadas; os planos e ficheiros já preparados não são alterados.": "Renommer ne change que le nom. Mettre à jour avec la configuration actuelle remplace aussi l’imprimante, le filament et les options de travail enregistrés ; les plans et fichiers déjà préparés ne sont pas modifiés.",
+    "Guardar nome": "Enregistrer le nom",
+    "Atualizar com a configuração atual": "Mettre à jour avec la configuration actuelle",
+    "Predefinição atualizada com a configuração atual.": "Préréglage rapide mis à jour avec la configuration actuelle.",
+    "Nome da predefinição atualizado.": "Nom du préréglage rapide mis à jour.",
+    "Predefinição atualizada.": "Préréglage rapide mis à jour.",
+    "Eliminar esta predefinição?": "Supprimer ce préréglage rapide ?",
+    "A predefinição deixa de estar disponível para aplicação imediata. Os planos e ficheiros já preparados não são alterados.": "Le préréglage rapide ne sera plus disponible pour une application en un clic. Les plans et fichiers déjà préparés ne sont pas modifiés.",
+    "Predefinição": "Préréglage rapide",
+    "Predefinição eliminada.": "Préréglage rapide supprimé.",
+    "Nome da predefinição": "Nom du préréglage rapide",
+    "A máquina da predefinição não está disponível neste estado: impressora, perfil e bico ficaram como estavam.": "La machine du préréglage rapide n’est pas disponible dans cet état : l’imprimante, le profil et la buse sont restés tels quels.",
+    "Não foi possível guardar o filamento: os slots ficaram como estavam.": "Impossible d’enregistrer le filament : les emplacements sont restés tels quels.",
+    "Reorganização de tabuleiros indisponível para este ficheiro: não foi ativada.": "La réorganisation des plateaux n’est pas disponible pour ce fichier : elle n’a pas été activée.",
+    "Reparação da malha indisponível para este ficheiro: não foi ativada.": "La réparation du maillage n’est pas disponible pour ce fichier : elle n’a pas été activée.",
+    "Algumas peças da reparação seletiva não existem ou não são reparáveis neste ficheiro: essas ficaram por selecionar.": "Certaines pièces de la réparation sélective n’existent pas ou ne sont pas réparables dans ce fichier : elles sont restées non sélectionnées.",
+    "Alguns pacotes do otimizador não estão disponíveis para este ficheiro: esses ficaram desligados.": "Certains modules de l’optimiseur ne sont pas disponibles pour ce fichier : ils sont restés désactivés.",
+    "Uma opção da predefinição não pôde ser aplicada.": "Une option du préréglage rapide n’a pas pu être appliquée.",
+    "Predefinição aplicada, mas há opções por aplicar:": "Préréglage rapide appliqué, mais certaines options n’ont pas pu l’être :",
+    "Não consegui concluir a operação de predefinições": "Impossible de terminer l’opération des préréglages rapides",
+    "A predefinição guardada tem opções que este ficheiro não permite; essas ficaram por aplicar.": "Le préréglage rapide enregistré comporte des options que ce fichier n’autorise pas ; elles n’ont pas été appliquées.",
+    "Ficheiro validado. A abertura automática está desligada; usa «Abrir no slicer» para o abrires.": "Fichier validé. L’ouverture automatique est désactivée ; utilisez « Ouvrir dans le slicer » pour l’ouvrir.",
+    "Validar o ficheiro": "Valider le fichier",
+    "Confirmar e validar": "Confirmer et valider",
+    "Este plano já criou um ficheiro novo. Vou validar esse mesmo ficheiro sem abrir o slicer; a abertura automática está desligada. O original continua intacto. Nunca imprimo.": "Ce plan a déjà créé un nouveau fichier. Je vais valider ce même fichier sans ouvrir le slicer ; l’ouverture automatique est désactivée. L’original reste intact. Je n’imprime jamais.",
+    "Ao confirmar, crio um ficheiro novo; o original fica intacto. Valido o mesmo ficheiro sem abrir o slicer; a abertura automática está desligada. Nunca imprimo.": "À la confirmation, je crée un nouveau fichier ; l’original reste intact. Je valide ce même fichier sans ouvrir le slicer ; l’ouverture automatique est désactivée. Je n’imprime jamais.",
+    "O ficheiro está validado e a abertura automática está desligada. Usa o botão «Abrir no slicer» quando quiseres abri-lo.": "Le fichier est validé et l’ouverture automatique est désactivée. Utilisez le bouton « Ouvrir dans le slicer » lorsque vous voulez l’ouvrir.",
+    "Não consegui carregar as predefinições.": "Impossible de charger les préréglages rapides.",
+    "Configuração atual que será guardada": "Configuration actuelle qui sera enregistrée",
+    "O plano atual já criou um ficheiro novo: a reorganização, a reparação e o otimizador ficam guardados para o próximo plano e não alteram o ficheiro já criado.": "Le plan actuel a déjà créé un nouveau fichier : la réorganisation, la réparation et l’optimiseur sont conservés pour le prochain plan et ne modifient pas le fichier déjà créé.",
+    "A impressora ou o bico mudou: o plano atual foi calculado com a máquina anterior. Volta ao início e usa «Rever resumo» para o recalcular antes de aplicar.": "L’imprimante ou la buse a changé : le plan actuel a été calculé pour la machine précédente. Revenez au début et utilisez « Revoir le résumé » pour le recalculer avant d’appliquer.",
+    "Pendente": "En attente",
+    "A processar…": "Traitement…",
+    "Concluído": "Terminé",
+    "Requer decisão": "Décision requise",
+    "Erro controlado": "Erreur contrôlée",
+    "Cancelado": "Annulé",
+    "3MF novo preparado, validado e fatiado; o original ficou intacto.": "Nouveau 3MF préparé, validé et tranché ; l’original est resté intact.",
+    "3MF novo preparado e validado estruturalmente; o slicer não está instalado, por isso não houve fatiamento de teste.": "Nouveau 3MF préparé et validé structurellement ; le slicer n’est pas installé, il n’y a donc pas eu de découpe test.",
+    "3MF novo preparado e validado estruturalmente; o fatiamento de teste foi evitado por segurança.": "Nouveau 3MF préparé et validé structurellement ; la découpe test a été évitée par sécurité.",
+    "3MF novo preparado e validado estruturalmente; o fatiamento de teste não passou.": "Nouveau 3MF préparé et validé structurellement ; la découpe test n’a pas réussi.",
+    "O plano e o diagnóstico ficaram guardados; este item espera uma decisão sobre a reparação.": "Le plan et le diagnostic ont été conservés ; cet élément attend une décision sur la réparation.",
+    "O plano para este item tem bloqueios; nada foi aplicado.": "Le plan de cet élément a des blocages ; rien n’a été appliqué.",
+    "Cancelado antes de ser processado.": "Annulé avant traitement.",
+    "A execução anterior foi interrompida; revê este item antes de tentar de novo.": "L’exécution précédente a été interrompue ; vérifie cet élément avant de réessayer.",
+    "O 3MF novo foi criado, mas a validação não foi concluída; nada foi aberto no slicer.": "Le nouveau 3MF a été créé, mais la validation n’a pas abouti ; rien n’a été ouvert dans le slicer.",
+    "O 3MF novo foi criado, mas a validação estrutural falhou; não pode ser aberto.": "Le nouveau 3MF a été créé, mais la validation structurelle a échoué ; il ne peut pas être ouvert.",
+    "Não foi possível preparar este item; os restantes não foram afetados.": "Impossible de préparer cet élément ; les autres ne sont pas affectés.",
+    "Ainda não foi processado.": "Pas encore traité.",
+    "Só foram adicionados ficheiros .3mf, até 20 no total.": "Seuls des fichiers .3mf ont été ajoutés, 20 au maximum.",
+    "Só foram adicionados ficheiros .3mf.": "Seuls des fichiers .3mf ont été ajoutés.",
+    "Não consegui carregar o lote.": "Impossible de charger le lot.",
+    "Indica pelo menos um ficheiro .3mf para preparar em lote.": "Indique au moins un fichier .3mf à préparer en lot.",
+    "Escolhe uma predefinição rápida para este lote.": "Choisis un préréglage rapide pour ce lot.",
+    "O programa não devolveu os dados de um ficheiro enviado.": "Le programme n’a pas renvoyé les données d’un fichier envoyé.",
+    "A criar o lote…": "Création du lot…",
+    "O programa não devolveu o lote criado.": "Le programme n’a pas renvoyé le lot créé.",
+    "Lote concluído.": "Lot terminé.",
+    "Não consegui preparar o lote.": "Impossible de préparer le lot.",
+    "A retomar sem reparar a malha…": "Reprise sans réparer le maillage…",
+    "A malha original das peças em causa ficou intacta; o ficheiro novo foi criado a partir do mesmo plano.": "Le maillage original des pièces en cause est resté intact ; le nouveau fichier a été créé à partir du même plan.",
+    "Não consegui retomar este item.": "Impossible de reprendre cet élément.",
+    "A abrir no slicer…": "Ouverture dans le slicer…",
+    "Ficheiro aberto no slicer.": "Fichier ouvert dans le slicer.",
+    "Não consegui abrir o ficheiro no slicer.": "Impossible d’ouvrir le fichier dans le slicer.",
+    "Cancelar este lote?": "Annuler ce lot ?",
+    "Os itens ainda pendentes ficam cancelados. Os itens já preparados e os ficheiros originais não são alterados.": "Les éléments encore en attente seront annulés. Les éléments déjà préparés et les fichiers originaux ne sont pas modifiés.",
+    "Cancelar lote": "Annuler le lot",
+    "Manter lote": "Garder le lot",
+    "Lote cancelado.": "Lot annulé.",
+    "Não consegui cancelar o lote.": "Impossible d’annuler le lot.",
+    "Limpar o registo deste lote?": "Effacer le registre de ce lot ?",
+    "O registo do lote é removido. Os ficheiros preparados, os planos e os originais ficam no disco e não são alterados.": "Le registre du lot est supprimé. Les fichiers préparés, les plans et les originaux restent sur le disque et ne sont pas modifiés.",
+    "Limpar registo do lote": "Effacer le registre du lot",
+    "Manter registo": "Garder le registre",
+    "Registo do lote removido.": "Registre du lot supprimé.",
+    "Não consegui limpar o registo do lote.": "Impossible d’effacer le registre du lot.",
+    "Ficheiros .3mf para o lote": "Fichiers .3mf pour le lot",
+    "O lote só aceita ficheiros .3mf (máximo 20). Os ficheiros originais não são alterados.": "Le lot n’accepte que des fichiers .3mf (20 au maximum). Les fichiers originaux ne sont pas modifiés.",
+    "Larga aqui um ou mais ficheiros .3mf": "Dépose ici un ou plusieurs fichiers .3mf",
+    "Escolher ficheiros .3mf para o lote": "Choisir des fichiers .3mf pour le lot",
+    "Nenhum slicer foi aberto automaticamente. Cada abertura é feita individualmente pelo botão «Abrir no slicer».": "Aucun slicer n’a été ouvert automatiquement. Chaque ouverture se fait individuellement avec le bouton « Ouvrir dans le slicer ».",
+    "Nenhum ficheiro escolhido.": "Aucun fichier choisi.",
+    "Ficheiros escolhidos: ": "Fichiers choisis : ",
+    "Remover ": "Retirer ",
+    "Configuração ativa": "Configuration active",
+    "Predefinição rápida": "Préréglage rapide",
+    "Predefinição rápida (nenhuma guardada)": "Préréglage rapide (aucun enregistré)",
+    "Configuração a usar neste lote": "Configuration à utiliser pour ce lot",
+    "Abre a configuração no momento em que iniciares o lote; a configuração global não é alterada.": "Utilise la configuration telle qu’elle est au démarrage du lot ; la configuration globale n’est pas modifiée.",
+    "Configuração do lote": "Configuration du lot",
+    "Abertura manual no slicer (o lote nunca abre sozinho)": "Ouverture manuelle dans le slicer (le lot ne l’ouvre jamais de lui-même)",
+    "Otimizador de parâmetros de impressão (opcional)": "Optimiseur de paramètres d’impression (facultatif)",
+    "Só os pacotes disponíveis para cada ficheiro são aplicados; os restantes são ignorados com aviso.": "Seuls les paquets disponibles pour chaque fichier sont appliqués ; les autres sont ignorés avec un avertissement.",
+    "A enviar e a preparar…": "Envoi et préparation…",
+    "A preparar o lote…": "Préparation du lot…",
+    "Iniciar preparação em lote": "Lancer la préparation par lot",
+    "Diagnóstico da reparação": "Diagnostic de la réparation",
+    "A reparação automática segura não pode ser aplicada às peças em causa. O plano e o diagnóstico ficaram guardados; podes continuar sem reparar a malha.": "La réparation automatique sûre ne peut pas être appliquée aux pièces en cause. Le plan et le diagnostic ont été conservés ; tu peux continuer sans réparer le maillage.",
+    "A reparação local falhou sem alterar o original. Podes continuar sem reparar as peças em causa.": "La réparation locale a échoué sans modifier l’original. Tu peux continuer sans réparer les pièces en cause.",
+    "Problemas detetados: ": "Problèmes détectés : ",
+    "Ver diagnóstico por peça": "Voir le diagnostic par pièce",
+    "Sem descrição detalhada.": "Aucune description détaillée.",
+    "Operação pedida: ": "Opération demandée : ",
+    "reparação simples": "réparation simple",
+    "reparação seletiva por peça": "réparation sélective par pièce",
+    "Continuar sem reparar": "Continuer sans réparer",
+    "Avisos deste item": "Avertissements de cet élément",
+    "Validação estrutural confirmada": "Validation structurelle confirmée",
+    "Validação estrutural falhou": "Validation structurelle échouée",
+    "Fatiamento de teste confirmado": "Découpe test confirmée",
+    "Fatiamento de teste não concluído": "Découpe test non terminée",
+    "O ficheiro novo está preparado e validado estruturalmente, mas sem o slicer não houve fatiamento de teste; o botão de abrir fica bloqueado até uma validação completa.": "Le nouveau fichier est préparé et validé structurellement, mais sans le slicer il n’y a pas eu de découpe test ; le bouton d’ouverture reste bloqué jusqu’à une validation complète.",
+    "Caminho do ficheiro preparado": "Chemin du fichier préparé",
+    "Resultado do lote": "Résultat du lot",
+    "Em curso": "En cours",
+    "A cancelar…": "Annulation…",
+    "A limpar…": "Effacement…",
+    "Lotes guardados": "Lots enregistrés",
+    "A carregar o lote…": "Chargement du lot…",
+    "Sem lotes guardados.": "Aucun lot enregistré.",
+    "Abrir": "Ouvrir",
+    "Vários ficheiros, o mesmo cuidado": "Plusieurs fichiers, le même soin",
+    "Preparação em lote": "Préparation par lot",
+    "Escolhe até 20 ficheiros .3mf, uma configuração e corre a preparação em sequência. Cada item é isolado: um bloqueio ou decisão num ficheiro não para os restantes nem altera os originais.": "Choisis jusqu’à 20 fichiers .3mf et une configuration, puis lance la préparation l’un après l’autre. Chaque élément est isolé : un blocage ou une décision dans un fichier n’arrête pas les autres et ne modifie pas les originaux.",
+    "Novo lote": "Nouveau lot",
+    "preparado-validado": "Nouveau 3MF préparé, validé et tranché ; l’original est resté intact.",
+    "preparado-sem-slicer": "Nouveau 3MF préparé et validé structurellement ; le slicer n’est pas installé, il n’y a donc pas eu de découpe test.",
+    "preparado-fatiamento-prevenido": "Nouveau 3MF préparé et validé structurellement ; la découpe test a été évitée par sécurité.",
+    "preparado-fatiamento-falhou": "Nouveau 3MF préparé et validé structurellement ; la découpe test n’a pas réussi.",
+    "requer_decisao": "Le plan et le diagnostic ont été conservés ; cet élément attend une décision sur la réparation.",
+    "plano-bloqueado": "Le plan de cet élément a des blocages ; rien n’a été appliqué.",
+    "cancelado": "Annulé avant traitement.",
+    "interrompido": "L’exécution précédente a été interrompue ; vérifie cet élément avant de réessayer.",
+    "validacao-nao-concluida": "Le nouveau 3MF a été créé, mais la validation n’a pas abouti ; rien n’a été ouvert dans le slicer.",
+    "validacao-estrutural-falhou": "Le nouveau 3MF a été créé, mais la validation structurelle a échoué ; il ne peut pas être ouvert.",
+    "erro": "Impossible de préparer cet élément ; les autres ne sont pas affectés.",
+    "pendente": "Pas encore traité.",
+    "a_processar": "Traitement…",
+    "Lote": "Lot",
+    "Aviso": "Avertissement",
+    "Erro": "Erreur",
+    "Info": "Info",
+    "Total de itens": "Total des éléments",
+    "O 3MF novo foi criado e validado estruturalmente, mas o fatiamento de teste não passou; não pode ser aberto.": "Le nouveau 3MF a été créé et validé structurellement, mais la découpe test n’a pas réussi ; il ne peut pas être ouvert."
   }
 };
   const REGRAS = {
@@ -5247,31 +5741,39 @@
       "Expected dimensions: $1 mm$2"
     ],
     [
-      "^Indica um valor num\u00e9rico v\u00e1lido para (.+)\\.$",
+      "^Indica um valor numérico válido para (.+)\\.$",
       "",
       "Enter a valid numeric value for $1.",
-      [1]
+      [
+        1
+      ]
     ],
     [
-      "^(.+) tem de ser um n\u00famero inteiro\\.$",
+      "^(.+) tem de ser um número inteiro\\.$",
       "",
       "$1 must be a whole number.",
-      [1]
+      [
+        1
+      ]
     ],
     [
-      "^(.+) tem de ser no m\u00ednimo (.+)\\.$",
+      "^(.+) tem de ser no mínimo (.+)\\.$",
       "",
       "$1 must be at least $2.",
-      [1]
+      [
+        1
+      ]
     ],
     [
-      "^(.+) tem de ser no m\u00e1ximo (.+)\\.$",
+      "^(.+) tem de ser no máximo (.+)\\.$",
       "",
       "$1 must be at most $2.",
-      [1]
+      [
+        1
+      ]
     ],
     [
-      "^A profundidade do conector tem de ser no m\u00ednimo (.+) para o encaixe em L\\.$",
+      "^A profundidade do conector tem de ser no mínimo (.+) para o encaixe em L\\.$",
       "",
       "The connector depth must be at least $1 for the L joint.",
       []
@@ -6224,7 +6726,134 @@
       "^(Alta|Equilibrada|Leve) — (\\d+) → (\\d+) triângulos$",
       "",
       "$1 — $2 → $3 triangles",
-      [1]
+      [
+        1
+      ]
+    ],
+    [
+      "^Lote ([0-9a-f]{8})$",
+      "",
+      "Batch $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^(.+) · (\\d+) itens · (\\d+) concluídos · (\\d+) requerem decisão · (\\d+) erros$",
+      "",
+      "$1 · $2 items · $3 completed · $4 need a decision · $5 errors",
+      [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    ],
+    [
+      "^Problemas detetados: (\\d+)$",
+      "",
+      "Problems found: $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^Ficheiros escolhidos: (\\d+)$",
+      "",
+      "Files chosen: $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^Operação pedida: (.+)$",
+      "",
+      "Requested operation: $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^Remover (.+)$",
+      "",
+      "Remove $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^A enviar o ficheiro (\\d+) de (\\d+)…$",
+      "",
+      "Sending file $1 of $2…",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^Predefinição rápida: (.+)$",
+      "",
+      "Quick preset: $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^(.+) · Abertura manual no slicer \\(o lote nunca abre sozinho\\)(.*)$",
+      "",
+      "$1 · Manual opening in the slicer (the batch never opens it)$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^(.+) · Reorganizar tabuleiros(.*)$",
+      "",
+      "$1 · Rearrange plates$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^(.+) · Reparar a malha(.*)$",
+      "",
+      "$1 · Repair the mesh$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^(.+) · Reparação seletiva(.*)$",
+      "",
+      "$1 · Selective repair$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^O ficheiro novo está preparado e validado estruturalmente, mas sem o slicer não houve fatiamento de teste; o botão de abrir fica bloqueado até uma validação completa\\.$",
+      "",
+      "The new file is prepared and structurally validated, but without the slicer there was no test slicing; the open button stays blocked until full validation."
+    ],
+    [
+      "^O lote só aceita ficheiros \\.3mf \\(máximo 20\\)\\. Os ficheiros originais não são alterados\\.$",
+      "",
+      "The batch only accepts .3mf files (maximum 20). The original files are not changed."
+    ],
+    [
+      "^Só foram adicionados ficheiros \\.3mf, até 20 no total\\.$",
+      "",
+      "Only .3mf files were added, up to 20 in total."
+    ],
+    [
+      "^Só foram adicionados ficheiros \\.3mf\\.$",
+      "",
+      "Only .3mf files were added."
     ]
   ],
   "fr": [
@@ -6279,39 +6908,47 @@
       "Dimensions prévues : $1 mm$2"
     ],
     [
-      "^Indica um valor num\u00e9rico v\u00e1lido para (.+)\\.$",
+      "^Indica um valor numérico válido para (.+)\\.$",
       "",
-      "Indique une valeur num\u00e9rique valide pour $1.",
-      [1]
+      "Indique une valeur numérique valide pour $1.",
+      [
+        1
+      ]
     ],
     [
-      "^(.+) tem de ser um n\u00famero inteiro\\.$",
+      "^(.+) tem de ser um número inteiro\\.$",
       "",
-      "$1 doit \u00eatre un nombre entier.",
-      [1]
+      "$1 doit être un nombre entier.",
+      [
+        1
+      ]
     ],
     [
-      "^(.+) tem de ser no m\u00ednimo (.+)\\.$",
+      "^(.+) tem de ser no mínimo (.+)\\.$",
       "",
-      "$1 doit \u00eatre au moins $2.",
-      [1]
+      "$1 doit être au moins $2.",
+      [
+        1
+      ]
     ],
     [
-      "^(.+) tem de ser no m\u00e1ximo (.+)\\.$",
+      "^(.+) tem de ser no máximo (.+)\\.$",
       "",
-      "$1 doit \u00eatre au plus $2.",
-      [1]
+      "$1 doit être au plus $2.",
+      [
+        1
+      ]
     ],
     [
-      "^A profundidade do conector tem de ser no m\u00ednimo (.+) para o encaixe em L\\.$",
+      "^A profundidade do conector tem de ser no mínimo (.+) para o encaixe em L\\.$",
       "",
-      "La profondeur du connecteur doit \u00eatre au moins $1 pour l\u2019assemblage en L.",
+      "La profondeur du connecteur doit être au moins $1 pour l’assemblage en L.",
       []
     ],
     [
       "^No encaixe em L, a espessura tem de ser menor que o comprimento\\.$",
       "",
-      "Pour l\u2019assemblage en L, l\u2019\u00e9paisseur doit \u00eatre inf\u00e9rieure \u00e0 la longueur.",
+      "Pour l’assemblage en L, l’épaisseur doit être inférieure à la longueur.",
       []
     ],
     [
@@ -7256,7 +7893,134 @@
       "^(Alta|Equilibrada|Leve) — (\\d+) → (\\d+) triângulos$",
       "",
       "$1 — $2 → $3 triangles",
-      [1]
+      [
+        1
+      ]
+    ],
+    [
+      "^Lote ([0-9a-f]{8})$",
+      "",
+      "Lot $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^(.+) · (\\d+) itens · (\\d+) concluídos · (\\d+) requerem decisão · (\\d+) erros$",
+      "",
+      "$1 · $2 éléments · $3 terminés · $4 attendent une décision · $5 erreurs",
+      [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    ],
+    [
+      "^Problemas detetados: (\\d+)$",
+      "",
+      "Problèmes détectés : $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^Ficheiros escolhidos: (\\d+)$",
+      "",
+      "Fichiers choisis : $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^Operação pedida: (.+)$",
+      "",
+      "Opération demandée : $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^Remover (.+)$",
+      "",
+      "Retirer $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^A enviar o ficheiro (\\d+) de (\\d+)…$",
+      "",
+      "Envoi du fichier $1 sur $2…",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^Predefinição rápida: (.+)$",
+      "",
+      "Préréglage rapide : $1",
+      [
+        1
+      ]
+    ],
+    [
+      "^(.+) · Abertura manual no slicer \\(o lote nunca abre sozinho\\)(.*)$",
+      "",
+      "$1 · Ouverture manuelle dans le slicer (le lot ne l’ouvre jamais de lui-même)$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^(.+) · Reorganizar tabuleiros(.*)$",
+      "",
+      "$1 · Réorganiser les plateaux$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^(.+) · Reparar a malha(.*)$",
+      "",
+      "$1 · Réparer le maillage$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^(.+) · Reparação seletiva(.*)$",
+      "",
+      "$1 · Réparation sélective$2",
+      [
+        1,
+        2
+      ]
+    ],
+    [
+      "^O ficheiro novo está preparado e validado estruturalmente, mas sem o slicer não houve fatiamento de teste; o botão de abrir fica bloqueado até uma validação completa\\.$",
+      "",
+      "Le nouveau fichier est préparé et validé structurellement, mais sans le slicer il n’y a pas eu de découpe test ; le bouton d’ouverture reste bloqué jusqu’à une validation complète."
+    ],
+    [
+      "^O lote só aceita ficheiros \\.3mf \\(máximo 20\\)\\. Os ficheiros originais não são alterados\\.$",
+      "",
+      "Le lot n’accepte que des fichiers .3mf (20 au maximum). Les fichiers originaux ne sont pas modifiés."
+    ],
+    [
+      "^Só foram adicionados ficheiros \\.3mf, até 20 no total\\.$",
+      "",
+      "Seuls des fichiers .3mf ont été ajoutés, 20 au maximum."
+    ],
+    [
+      "^Só foram adicionados ficheiros \\.3mf\\.$",
+      "",
+      "Seuls des fichiers .3mf ont été ajoutés."
     ]
   ]
 };

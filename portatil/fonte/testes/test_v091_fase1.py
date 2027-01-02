@@ -415,7 +415,7 @@ class OfflineEParidade(unittest.TestCase):
                 self.assertNotEqual(self.textos["fr"][chave], chave)
 
     def test_versao_interna_091(self):
-        self.assertEqual(VERSAO, "0.9.1")
+        self.assertEqual(VERSAO, "0.9.2")
 
 
 if __name__ == "__main__":

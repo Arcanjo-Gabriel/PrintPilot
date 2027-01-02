@@ -85,7 +85,7 @@ def main() -> int:
         post = {"Cookie": cookie, "X-Preparar3mf": "1"}
         conn = http.client.HTTPConnection("127.0.0.1", porta, timeout=300)
         st, _, d = req(conn, "GET", "/api/saude", base); saude = json.loads(d)
-        assert st == 200 and saude["ok"] and saude["versao"] == "0.9.1", saude
+        assert st == 200 and saude["ok"] and saude["versao"] == "0.9.2", saude
         assert saude["nunca_imprime"] and saude["nunca_altera_original"] and saude["nunca_escreve_no_slicer"]
         dados_dir = Path(saude["dados_dir"]).resolve()
         assert dados_dir == (localappdata / "PrintPilot" / "dados").resolve(), f"dados não estão em LOCALAPPDATA\\PrintPilot\\dados: {dados_dir}"

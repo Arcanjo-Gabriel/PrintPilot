@@ -467,6 +467,148 @@ def _soldar_vertices(malha: Malha) -> Malha:
     return Malha(verts, tris)
 
 
+def _problemas_de_peca(malha: Malha, *, devolver_malha: bool = False):
+    """Problemas reais de uma peça, na mesma base topológica de ``reparar_malha``.
+
+    O diagnóstico tem de julgar a malha tal como o reparador a vê: vértices
+    duplicados por coordenada (comuns em exportações Bambu/Orca) são soldados
+    antes de contar arestas abertas/não-manifold e furos. Sem isto, uma malha
+    válida aparecia com dezenas de "furos" no diagnóstico e era considerada
+    "já limpa" pela reparação, o que gerava um ``reparacao-falhou`` falso.
+
+    Vértices soltos não são defeito de shell (o reparador ignora-os e a
+    validação final também); continuam contados para informação, mas não
+    tornam a peça defeituosa nem elegível por si só.
+    """
+    soldada = _soldar_vertices(malha)
+    prob = _problemas(soldada)
+    prob["vertices_soltos"] = int(prob.get("vertices_soltos") or 0)
+    if devolver_malha:
+        return prob, soldada
+    return prob
+
+
+def _tem_defeito_real(prob: dict) -> bool:
+    """Defeito que a reparação local deve tentar resolver (sem vértices soltos)."""
+    return bool(prob.get("degeneradas") or prob.get("arestas_abertas")
+                or prob.get("arestas_nao_manifold") or prob.get("orientacao_invertida"))
+
+
+def _partes_auxiliares_3mf(membros) -> dict[str, set[str]]:
+    """Mapa objeto principal -> IDs de peças auxiliares (modificador, etc.).
+
+    O Bambu Studio/Orca guarda os volumes modificadores/negativos/suporte em
+    ``Metadata/model_settings.config`` com ``subtype`` diferente de
+    ``normal_part``. O ``id`` do ``<part>`` coincide com o ``objectid`` do
+    componente/sub-ficheiro que representa esse volume; o mapa é por objeto
+    principal para não confundir IDs iguais de sub-ficheiros diferentes.
+    Esses volumes não são peças impressas: não devem ser marcados como
+    defeituosos nem enviados para a reparação local.
+    """
+    auxiliares: dict[str, set[str]] = {}
+    normal = ("normal_part", "normalpart", "normal", "")
+    for info, dados in membros or []:
+        nome = str(getattr(info, "filename", "") or "")
+        if nome.lower() != "metadata/model_settings.config":
+            continue
+        try:
+            raiz = leitura.validar_xml(dados, nome)
+        except Exception:
+            continue
+        for obj in raiz:
+            if _local(obj.tag) != "object":
+                continue
+            oid = str(obj.get("id") or "")
+            partes = [p for p in obj if _local(p.tag) == "part"]
+            if not partes:
+                continue
+            for parte in partes:
+                pid = str(parte.get("id") or "")
+                subtipo = str(parte.get("subtype") or "normal_part").strip().lower()
+                if subtipo in normal:
+                    continue
+                if pid:
+                    auxiliares.setdefault(oid, set()).add(pid)
+    return auxiliares
+
+
+def _e_objeto_auxiliar(obj: dict) -> bool:
+    """Verdadeiro para objetos de suporte/modificador/auxiliares (não peças)."""
+    tipo = str(obj.get("tipo") or "model").strip().lower()
+    return tipo not in ("", "model", "solid")
+
+
+def _alcance_pecas_3mf(membros, partes_aux: dict[str, set[str]] | None = None) -> tuple[set[tuple[str, str]], bool, bool]:
+    """Malhas diretas alcançadas por itens de build através de objetos normais.
+
+    Devolve ``(chaves, houve_builds, completo)``. Percorre as componentes (incluindo
+    ``p:path`` para sub-ficheiros) e para quando o objeto é auxiliar (tipo
+    diferente de ``model``/``solid`` ou volume modificador/negativo/suporte
+    declarado em ``model_settings.config``). Assim, um volume modificador num
+    sub-ficheiro não é confundido com uma peça impressa válida/defeituosa.
+    """
+    objetos: dict[tuple[str, str], dict] = {}
+    builds: list[tuple[str, str]] = []
+    nomes = {info.filename for info, _d in membros}
+    partes_aux = partes_aux if isinstance(partes_aux, dict) else {}
+    completo = True
+    for info, dados in membros:
+        nome = str(info.filename or "")
+        if not (nome.lower().endswith(".model") and not nome.startswith("_rels/")):
+            continue
+        try:
+            raiz = leitura.validar_xml(dados, nome)
+        except Exception:
+            completo = False
+            continue
+        for obj in (e for e in raiz.iter() if _local(e.tag) == "object"):
+            oid = str(obj.get("id") or "")
+            rec = {"tipo": str(obj.get("type") or "model"), "mesh": False, "componentes": []}
+            for filho in obj:
+                ln = _local(filho.tag)
+                if ln == "mesh":
+                    rec["mesh"] = True
+                elif ln == "components":
+                    for comp in filho:
+                        if _local(comp.tag) != "component":
+                            continue
+                        path = ""
+                        for k, v in comp.attrib.items():
+                            if _local(k).lower() == "path":
+                                path = str(v or "").strip()
+                        rec["componentes"].append((str(comp.get("objectid") or ""), path))
+            objetos[(nome, oid)] = rec
+        for b in (e for e in raiz.iter() if _local(e.tag) == "build"):
+            for item in b:
+                if _local(item.tag) == "item":
+                    builds.append((nome, str(item.get("objectid") or "")))
+    if not builds:
+        return set(), False, completo
+    visitados: set[tuple[str, str]] = set()
+    alcancadas: set[tuple[str, str]] = set()
+    pilha = list(builds)
+    while pilha:
+        chave = pilha.pop()
+        if chave in visitados:
+            continue
+        visitados.add(chave)
+        rec = objetos.get(chave)
+        if rec is None:
+            continue
+        if str(rec.get("tipo") or "model").strip().lower() not in ("", "model", "solid"):
+            continue
+        aux_do_objeto = partes_aux.get(chave[1]) or set()
+        if rec.get("mesh") and chave[1] not in aux_do_objeto:
+            alcancadas.add(chave)
+        for oid_f, path in rec.get("componentes") or []:
+            if oid_f in aux_do_objeto:
+                continue
+            alvo = _resolver_membro(chave[0], path, nomes) if path else chave[0]
+            if alvo is not None:
+                pilha.append((alvo, oid_f))
+    return alcancadas, True, completo
+
+
 def reparar_malha(malha: Malha) -> tuple[Malha | None, dict]:
     """Repara faces degeneradas, orientação e furos simples; falha fechado."""
     malha = _soldar_vertices(malha)
@@ -888,9 +1030,17 @@ def diagnosticar_pecas_3mf(membros) -> dict:
     perder esses dados). Peças com arestas não manifold (partilhadas por mais
     de dois triângulos) também não são elegíveis: o reparador local leve não
     as resolve de forma determinística e ficam para o slicer ou para o CAD.
+
+    O diagnóstico julga cada malha na mesma base topológica do reparador
+    (vértices duplicados por coordenada são soldados; vértices soltos são
+    apenas informação, não defeito) e exclui objetos/volumes auxiliares
+    (modificadores, negativos, suporte) e objetos que não são impressos.
     """
     pecas: list[dict] = []
     total_tris = 0
+    partes_aux = _partes_auxiliares_3mf(membros)
+    alcancadas, houve_builds, alcance_completo = _alcance_pecas_3mf(membros, partes_aux)
+    auxiliares_ignorados = 0
     orcamento = {"restante": _MAX_TRIANGULOS_DIAGNOSTICO_PECAS}
     motivo = None
     for info, dados in membros:
@@ -903,6 +1053,19 @@ def diagnosticar_pecas_3mf(membros) -> dict:
             motivo = f"Não foi possível analisar {nome}: {e.mensagem}"
             continue
         for obj in objetos:
+            # Objetos/volumes auxiliares (modificadores, negativos, suporte)
+            # não são peças impressas: não entram no diagnóstico de defeitos
+            # nem na reparação seletiva.
+            if _e_objeto_auxiliar(obj):
+                auxiliares_ignorados += 1
+                continue
+            # Só peças alcançadas por itens de build. Um objeto solto que não
+            # é impresso (p. ex. volume de suporte/modificador) não deve ser
+            # marcado como defeituoso nem entrar na reparação seletiva.
+            if (houve_builds and alcance_completo
+                    and (nome, str(obj.get("id") or "")) not in alcancadas):
+                auxiliares_ignorados += 1
+                continue
             total_tris += int(obj.get("triangulos_total") or 0)
             if len(pecas) >= _MAX_PECAS_DIAGNOSTICO:
                 motivo = f"Mais de {_MAX_PECAS_DIAGNOSTICO} peças: o diagnóstico ficou limitado às primeiras."
@@ -920,21 +1083,18 @@ def diagnosticar_pecas_3mf(membros) -> dict:
                 tem_problemas = False
                 limitacao = f"acima do limite de diagnóstico de {_MAX_TRIANGULOS_DIAGNOSTICO_PECAS} triângulos no total"
             elif len(malha.triangulos) > _MAX_TRIANGULOS_REPARAR:
-                prob = _problemas(malha)
+                prob = _problemas_de_peca(malha)
                 furos = 0
-                tem_problemas = bool(prob["degeneradas"] or prob["arestas_abertas"]
-                                     or prob["arestas_nao_manifold"] or prob["orientacao_invertida"]
-                                     or prob["vertices_soltos"])
+                tem_problemas = _tem_defeito_real(prob)
                 limitacao = f"tem {len(malha.triangulos)} triângulos, acima do limite de reparação de {_MAX_TRIANGULOS_REPARAR}"
             else:
-                prob = _problemas(malha)
+                prob, soldada = _problemas_de_peca(malha, devolver_malha=True)
                 try:
-                    furos = len(_loops_fronteira(malha.triangulos)) if malha.triangulos else 0
+                    # Furos medidos na malha soldada, tal como o reparador a vê.
+                    furos = len(_loops_fronteira(soldada.triangulos)) if soldada.triangulos else 0
                 except Exception:
                     furos = 0
-                tem_problemas = bool(prob["degeneradas"] or prob["arestas_abertas"]
-                                     or prob["arestas_nao_manifold"] or prob["orientacao_invertida"]
-                                     or prob["vertices_soltos"])
+                tem_problemas = _tem_defeito_real(prob)
                 limitacao = ""
             nao_manifold = int(prob.get("arestas_nao_manifold") or 0)
             # Arestas partilhadas por mais de dois triângulos não têm uma
@@ -978,7 +1138,8 @@ def diagnosticar_pecas_3mf(membros) -> dict:
                 "nao_elegivel_motivo": nao_elegivel_motivo,
                 "volume_mm3": round(float(prob.get("volume_mm3") or 0.0), 3),
             })
-    return {"pecas": pecas, "total_triangulos": int(total_tris), "motivo": motivo}
+    return {"pecas": pecas, "total_triangulos": int(total_tris), "motivo": motivo,
+            "auxiliares_ignorados": int(auxiliares_ignorados)}
 
 
 def _elemento_vertices_xml(prefixo: str, malha: Malha) -> str:
@@ -1202,7 +1363,8 @@ def _ler_modelos(z: zipfile.ZipFile, membros_info: dict[str, zipfile.ZipInfo]):
             continue
         for obj in (e for e in raiz.iter() if _local(e.tag) == "object"):
             oid = str(obj.get("id") or "")
-            rec = {"vertices": [], "componentes": [], "pintado": False}
+            rec = {"vertices": [], "componentes": [], "pintado": False,
+                   "nome": str(obj.get("name") or "")}
             for filho in obj:
                 ln = _local(filho.tag)
                 if ln == "mesh":
@@ -1410,6 +1572,22 @@ def _alturas_do_objeto(ms_raiz) -> dict[str, dict]:
     return saida
 
 
+def _nomes_do_objeto(ms_raiz) -> dict[str, str]:
+    """Nome declarado em ``model_settings.config`` para cada objeto (se existir)."""
+    saida: dict[str, str] = {}
+    if ms_raiz is None:
+        return saida
+    for obj in ms_raiz.findall("object"):
+        oid = str(obj.get("id") or "")
+        for m in obj.findall("metadata"):
+            if str(m.get("key") or "").lower() == "name":
+                nome = str(m.get("value") or "").strip()
+                if nome:
+                    saida[oid] = nome
+                break
+    return saida
+
+
 def _altura_normalizada(valor) -> str:
     try:
         return f"{float(str(valor).replace(',', '.')):.4f}"
@@ -1448,12 +1626,155 @@ def _objeto_pintado(objetos, nomes, membro: str, oid: str, pilha: tuple = ()) ->
     return False
 
 
+def _nome_objeto(objetos, nomes, membro: str, oid: str, pilha: tuple = ()) -> str:
+    """Nome do objeto (ou do primeiro componente com nome), sem inventar."""
+    chave = (membro, oid)
+    rec = objetos.get(chave)
+    if rec is None or chave in pilha or len(pilha) > 40:
+        return ""
+    if rec.get("nome"):
+        return str(rec["nome"])
+    for oid_f, path, _mt in rec.get("componentes") or []:
+        alvo = _resolver_membro(membro, path, nomes)
+        if alvo is None:
+            continue
+        nome = _nome_objeto(objetos, nomes, alvo, oid_f, (*pilha, chave))
+        if nome:
+            return nome
+    return ""
+
+
 def _altura_item(it, alturas_obj, project_cfg) -> str:
     """Chave de altura de camada efetiva de uma peça (override ou projeto)."""
     base = _altura_normalizada((project_cfg or {}).get("layer_height") or "")
     info = (alturas_obj or {}).get(str(it["objectid"])) or {}
     alt = _altura_normalizada(info.get("altura")) if info.get("altura") else base
     return f"{alt}|{str(info.get('perfil') or '')}"
+
+
+def _altura_mm(camada) -> float | None:
+    """Parte numérica (mm) da chave de altura de camada; ``None`` se não houver."""
+    parte = str(camada or "").split("|", 1)[0].strip()
+    if not parte:
+        return None
+    try:
+        valor = float(parte.replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+    return valor if valor > 0 else None
+
+
+def _altura_predominante(itens, project_cfg: dict | None = None) -> float | None:
+    """Altura de camada mais frequente das peças (mm), para comparar no aviso 2D.
+
+    Em empate ganha a altura do projeto (``layer_height``) se estiver entre as
+    empatadas; senão a menor, para o resultado ser sempre determinístico.
+    Sem alturas numéricas devolve ``None`` (não se inventa uma predominante).
+    """
+    contagem: dict[float, int] = {}
+    for it in itens:
+        valor = _altura_mm(it.get("altura_camada"))
+        if valor is not None:
+            contagem[valor] = contagem.get(valor, 0) + 1
+    if not contagem:
+        return None
+    maximo = max(contagem.values())
+    candidatas = sorted(v for v, n in contagem.items() if n == maximo)
+    padrao = _altura_mm((project_cfg or {}).get("layer_height"))
+    if padrao is not None and padrao in candidatas:
+        return padrao
+    return candidatas[0]
+
+
+def _arestas_nao_manifold_objeto(objetos, nomes, membro: str, oid: str,
+                                pilha: tuple = (), cache: dict | None = None) -> int | None:
+    """Arestas não manifold de um objeto (malha direta ou soma dos componentes).
+
+    Usa exatamente o critério de ``_problemas`` (arestas partilhadas por mais de
+    dois triângulos). Objetos compostos somam as contagens das malhas dos
+    componentes; as arestas entre componentes distintos não são soldadas.
+    Devolve ``None`` quando o objeto não tem malha nem componentes legíveis
+    (não se inventa uma contagem zero).
+    """
+    guarda = cache if isinstance(cache, dict) else {}
+    chave = (membro, oid)
+    if chave in guarda:
+        return guarda[chave]
+    rec = objetos.get(chave)
+    if rec is None or chave in pilha or len(pilha) > 40:
+        return None
+    total = 0
+    medido = False
+    if rec.get("triangulos"):
+        malha = _malha_das_pecas({"vertices": rec.get("vertices") or [],
+                                   "triangulos": rec.get("triangulos") or []})
+        if malha.triangulos:
+            total += int(_problemas(malha).get("arestas_nao_manifold") or 0)
+            medido = True
+    for oid_f, path, _mt in rec.get("componentes") or []:
+        alvo = _resolver_membro(membro, path, nomes)
+        if alvo is None:
+            continue
+        n = _arestas_nao_manifold_objeto(objetos, nomes, alvo, oid_f, (*pilha, chave), guarda)
+        if n is not None:
+            total += n
+            medido = True
+    resultado = total if medido else None
+    guarda[chave] = resultado
+    return resultado
+
+
+def _metadados_caixa(it: dict, altura_predominante: float | None = None) -> dict:
+    """Marcadores objetivos de uma peça para a pré-visualização 2D (SVG).
+
+    Só usa o que já foi calculado no motor a partir do 3MF: pintura de cor real
+    (``paint_color``/``mmu``; ``paint_supports`` não conta), arestas não
+    manifold, altura de camada efetiva e respetiva comparação com a
+    predominante. Sem altura numérica não se inventa um valor.
+    """
+    altura = _altura_mm(it.get("altura_camada"))
+    arestas = int(it.get("arestas_nao_manifold") or 0)
+    diferente = bool(altura is not None and altura_predominante is not None
+                     and abs(altura - altura_predominante) > 1e-6)
+    return {
+        "nome": str(it.get("nome") or ""),
+        "nao_manifold": arestas > 0,
+        "arestas_nao_manifold": arestas,
+        "pintada": bool(it.get("pintado")),
+        "altura_camada_mm": round(altura, 4) if altura is not None else None,
+        "altura_camada_diferente": diferente,
+    }
+
+
+def _categorias_previa(*vistas) -> list[str]:
+    """Categorias visuais presentes nas caixas/placas da pré-visualização 2D.
+
+    Ordem fixa e determinística: ``normal``, ``nao_manifold``, ``pintada``,
+    ``altura_diferente`` e ``zona_torre``. Só entram as que existem no
+    ficheiro atual (a legenda da interface não mostra categorias ausentes).
+    """
+    presentes = {"normal": False, "nao_manifold": False, "pintada": False,
+                 "altura_diferente": False, "zona_torre": False}
+    for vista in vistas:
+        for pl in vista or []:
+            if not isinstance(pl, dict):
+                continue
+            if isinstance(pl.get("torre"), dict) and pl["torre"]:
+                presentes["zona_torre"] = True
+            for c in pl.get("caixas") or []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("nao_manifold") or int(c.get("arestas_nao_manifold") or 0) > 0:
+                    presentes["nao_manifold"] = True
+                if c.get("pintada"):
+                    presentes["pintada"] = True
+                if c.get("altura_camada_diferente"):
+                    presentes["altura_diferente"] = True
+                if not (c.get("nao_manifold") or int(c.get("arestas_nao_manifold") or 0) > 0
+                        or c.get("pintada") or c.get("altura_camada_diferente")):
+                    presentes["normal"] = True
+    return [k for k in ("normal", "nao_manifold", "pintada", "altura_diferente", "zona_torre")
+            if presentes[k]]
 
 
 def _torre_do_projeto(project_cfg: dict | None) -> dict | None:
@@ -1758,15 +2079,20 @@ def _impacto_reorganizacao(itens, plates, tabuleiros) -> dict:
     }
 
 
-def _caixas_por_placa(itens, plates, largura, altura, margem: float = _PREVIA_MARGEM_MM):
+def _caixas_por_placa(itens, plates, largura, altura, margem: float = _PREVIA_MARGEM_MM,
+                      altura_predominante: float | None = None, torre_para=None,
+                      torre=None):
     """Caixas (mm, origem no canto da mesa) de cada placa original para o esquema 2D.
 
     Quando as posições originais caem fora da mesa (placas 2+ desenhadas em
     grelha global pelo slicer), a placa é normalizada para o canto da mesa
     (``ajustado=True``) só para a pré-visualização; o ficheiro não é alterado.
+    Cada caixa leva os marcadores objetivos da peça (nome, pintura de cor,
+    não-manifold, altura de camada vs. predominante); a placa original
+    multicor leva a zona da torre, como o slicer a vai reservar.
     """
     saida = []
-    for p in plates:
+    for indice_placa, p in enumerate(plates):
         caixas = []
         for i in p["idxs"]:
             it = itens[i]
@@ -1789,28 +2115,41 @@ def _caixas_por_placa(itens, plates, largura, altura, margem: float = _PREVIA_MA
         boxes = []
         for c in caixas:
             it = itens[c["idx"]]
-            boxes.append({
+            boxes.append({**{
                 "objeto": str(it["objectid"]), "cor": str(it["cor"] or ""),
                 "cor_indice": int(it["cor_indice"]),
                 "x_mm": round(c["x"] + dx, 2), "y_mm": round(c["y"] + dy, 2),
                 "w_mm": round(c["w"], 2), "h_mm": round(c["h"], 2),
-            })
+            }, **_metadados_caixa(it, altura_predominante)})
+        multicor = bool(len(distintos) > 1 or any(itens[i].get("multicor") for i in p["idxs"]))
+        torre_tab = None
+        pid = p.get("plater_id")
+        if multicor and callable(torre_para) and isinstance(pid, int) and pid > 0:
+            # A lista wipe_tower_x/y do perfil é indexada pelo plater_id real
+            # (1-based). Placa implícita (sem id) não mostra torre: não se
+            # inventa uma posição que o ficheiro não declara.
+            torre_tab = torre_para(pid - 1)
+        elif multicor and isinstance(torre, dict) and torre.get("ativa"):
+            torre_tab = torre
         saida.append({"plater_id": p["plater_id"], "mistos": misto, "trocas": trocas,
                       "cores": distintos, "cor": str(itens[p["idxs"][0]]["cor"] or ""),
-                      "ajustado": ajustado, "caixas": boxes})
+                      "ajustado": ajustado, "caixas": boxes,
+                      **({"torre": torre_tab} if isinstance(torre_tab, dict) else {}),
+                      **({"multicor": True} if multicor else {})})
     return saida
 
 
-def _caixas_reorganizadas(itens, tabuleiros):
+def _caixas_reorganizadas(itens, tabuleiros, altura_predominante: float | None = None):
     saida = []
     for tab in tabuleiros:
         boxes = []
         for (idx, px, py, w, h) in tab["itens"]:
             it = itens[idx]
-            boxes.append({"objeto": str(it["objectid"]), "cor": str(tab.get("cor") or ""),
+            boxes.append({**{"objeto": str(it["objectid"]), "cor": str(tab.get("cor") or ""),
                           "cor_indice": int(tab.get("cor_indice") or 0),
                           "x_mm": round(float(px), 2), "y_mm": round(float(py), 2),
-                          "w_mm": round(float(w), 2), "h_mm": round(float(h), 2)})
+                          "w_mm": round(float(w), 2), "h_mm": round(float(h), 2)},
+                          **_metadados_caixa(it, altura_predominante)})
         saida.append({"plater_id": tab.get("plater_id"), "mistos": False, "trocas": 0,
                       "cores": [int(tab.get("cor_indice") or 0)], "cor": str(tab.get("cor") or ""),
                       "ajustado": False, "caixas": boxes,
@@ -1899,6 +2238,7 @@ def _reorganizar_em_memoria(membros, *, mesa_mm=None, separacao_mm=SEPARACAO_SEG
     itens = _agrupar_por_cor(itens_main, ms_raiz, objetos, nomes, "3D/3dmodel.model")
     alturas_obj = _alturas_do_objeto(ms_raiz)
     extrusores_obj = _extrusores_do_objeto(ms_raiz)
+    nomes_ms = _nomes_do_objeto(ms_raiz)
     cores = project_cfg.get("filament_colour") or []
     if isinstance(cores, str):
         cores = [cores]
@@ -1923,6 +2263,18 @@ def _reorganizar_em_memoria(membros, *, mesa_mm=None, separacao_mm=SEPARACAO_SEG
         # extrusores diferentes. Só esses tabuleiros usam torre de preparo.
         it["multicor"] = bool(it["pintado"] or len(extrusores_obj.get(it["objectid"], set())) > 1)
         it["altura_camada"] = _altura_item(it, alturas_obj, project_cfg)
+        # Diagnóstico visual 2D (v0.9.2 Fase 1): nome real, contagem de arestas
+        # não manifold e pintura de cor já calculados pelo próprio motor.
+        it["nome"] = str(nomes_ms.get(it["objectid"]) or "") or _nome_objeto(
+            objetos, nomes, "3D/3dmodel.model", it["objectid"])
+        it["arestas_nao_manifold"] = _arestas_nao_manifold_objeto(
+            objetos, nomes, "3D/3dmodel.model", it["objectid"])
+        if it["arestas_nao_manifold"] is None:
+            # Objeto sem malha/componentes legíveis: conta como zero para o
+            # marcador binário, mas o detalhe não inventa um número.
+            it["arestas_nao_manifold"] = 0
+        it["nao_manifold"] = bool(int(it["arestas_nao_manifold"]) > 0)
+    altura_predominante = _altura_predominante(itens, project_cfg)
     cores_unicas = sorted({it["cor_indice"] for it in itens})
     rel["cores_por_indice"] = {str(e): (str(cores[e - 1]) if 0 < e <= len(cores) else "") for e in cores_unicas}
     rel["objetos"] = len(itens)
@@ -2041,8 +2393,20 @@ def _reorganizar_em_memoria(membros, *, mesa_mm=None, separacao_mm=SEPARACAO_SEG
     # SVG local da revisão. Só leitura: não altera os membros.
     plates = _plates_originais(plates_orig, itens)
     impacto = _impacto_reorganizacao(itens, plates, tabuleiros)
-    previa_antes = _caixas_por_placa(itens, plates, largura, altura)
-    previa_depois = _caixas_reorganizadas(itens, tabuleiros)
+    def _torre_original(indice):
+        if not torre:
+            return None
+        xs = torre.get("x") or []
+        ys = torre.get("y") or []
+        if indice < 0 or indice >= len(xs) or indice >= len(ys):
+            return None
+        return _torre_rect(torre, indice)
+
+    previa_antes = _caixas_por_placa(itens, plates, largura, altura,
+                                     altura_predominante=altura_predominante,
+                                     torre_para=_torre_original)
+    previa_depois = _caixas_reorganizadas(itens, tabuleiros,
+                                          altura_predominante=altura_predominante)
     previa_antes, trunc_antes = _limitar_prevista(previa_antes)
     previa_depois, trunc_depois = _limitar_prevista(previa_depois)
     previa = {
@@ -2058,6 +2422,8 @@ def _reorganizar_em_memoria(membros, *, mesa_mm=None, separacao_mm=SEPARACAO_SEG
                    "lado_mm": [_torre_rect(torre, 0)["w_mm"] if _torre_rect(torre, 0) else None,
                                _torre_rect(torre, 0)["h_mm"] if _torre_rect(torre, 0) else None]}
                   if torre else {"ativa": False}),
+        "altura_predominante_mm": round(altura_predominante, 4) if altura_predominante is not None else None,
+        "categorias": _categorias_previa(previa_antes, previa_depois),
         "avisos": avisos_reorg,
     }
     # Atualizar as translações dos itens de build.
@@ -2364,11 +2730,11 @@ def prever_operacoes(origem: str | Path, *, membros=None, mesa_mm=None, config_f
                     "elegiveis_com_defeito": [p["id"] for p in defeito_elegivel],
                     "motivo": diag.get("motivo") or (
                         None if defeito_elegivel else
-                        ("Nenhuma peça elegível tem defeitos reais de malha (faces degeneradas, furos simples ou normais invertidas)."
-                         if not any(p.get("elegivel") for p in pecas) and pecas else
-                         "As peças com problemas têm pintura/atributos por triângulo, arestas não manifold que a "
+                        ("As peças com problemas têm pintura/atributos por triângulo, arestas não manifold que a "
                          "reparação local não resolve, ou excedem os limites; a malha não é alterada para não perder dados. "
-                         "As peças com arestas não manifold podem ser levadas ao slicer ou corrigidas em CAD.")
+                         "As peças com arestas não manifold podem ser levadas ao slicer ou corrigidas em CAD."
+                         if any(p.get("tem_problemas") for p in pecas) else
+                         "Nenhuma peça tem problemas reais de malha (faces degeneradas, furos simples ou normais invertidas).")
                     ),
                 }
         except (zipfile.BadZipFile, OSError, ErroPreparacao) as e:

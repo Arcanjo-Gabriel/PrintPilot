@@ -2,7 +2,7 @@
 
 [English](README.md) | **Português**
 
-O PrintPilot **0.9.1** (antes Preparar 3MF) é uma ferramenta local para preparar ficheiros `.3mf` e `.stl`
+O PrintPilot **0.9.2** (antes Preparar 3MF) é uma ferramenta local para preparar ficheiros `.3mf` e `.stl`
 para impressoras 3D. Suporta **Anycubic** através dos perfis oficiais do Anycubic Slicer Next (as
 cópias incluídas são usadas como alternativa; por omissão, a Kobra S1 Max Combo com ACE 2 Pro) e
 **Bambu Lab** através dos perfis oficiais de uma instalação local do Bambu Studio. Também suporta
@@ -27,12 +27,12 @@ ações que tomas no slicer.
 
 ## Download
 
-Os pacotes pré-compilados mais recentes são os da v0.9.1, disponíveis na
-[página de releases do GitHub](https://github.com/Arcanjo-Gabriel/PrintPilot/releases/tag/v0.9.1):
+Os pacotes pré-compilados mais recentes são os da v0.9.2, disponíveis na
+[página de releases do GitHub](https://github.com/Arcanjo-Gabriel/PrintPilot/releases/tag/v0.9.2):
 um ZIP para Windows x64, um AppImage e um tar para Linux x64, e `SHA256SUMS.txt`. As notas da release
-listam os hashes SHA-256. Os pacotes não incluem dados do utilizador. As releases anteriores v0.9.0,
-v0.8.1, v0.8.0, v0.7.5, v0.7.4, v0.7.3, v0.7.2 (revisão 9), v0.7.1 (revisão 8), v0.7.0 (revisão 7), v0.6.0
-(revisão 6) e v0.5.0 (revisão 5) continuam disponíveis nas suas próprias páginas de release.
+listam os hashes SHA-256. Os pacotes não incluem dados do utilizador. As releases anteriores v0.9.1,
+v0.9.0, v0.8.1, v0.8.0, v0.7.5, v0.7.4, v0.7.3, v0.7.2 (revisão 9), v0.7.1 (revisão 8), v0.7.0 (revisão 7),
+v0.6.0 (revisão 6) e v0.5.0 (revisão 5) continuam disponíveis nas suas próprias páginas de release.
 
 ## Idiomas da documentação
 
@@ -42,6 +42,26 @@ do [código de conduta](CODE_OF_CONDUCT.pt.md), dos [avisos de terceiros](THIRD_
 e do [README do plugin](plugin/README.pt.md). A interface da aplicação está disponível em português,
 inglês e francês. Os guias de utilizador empacotados (`LEIA-ME.txt` e `LEIA-ME-Linux.txt`) estão
 completos em português, inglês e francês (secções 1. PT, 2. EN, 3. FR).
+
+## Novidades da 0.9.2
+
+- **Diagnóstico visual na pré-visualização 2D SVG (0.9.2).** Cada peça mostra nome, cor, pintura,
+  arestas não-manifold, altura de camada diferente e zona da torre; a legenda só mostra categorias
+  presentes e cada peça é focável com detalhe acessível. É só informação: o 3MF original não muda.
+- **Otimizador de parâmetros de impressão opt-in e fail-closed (0.9.2).** Três pacotes conservadores
+  (suportes, preenchimento, multicor) escolhidos na revisão, com Antes → Depois e regras ignoradas
+  explicadas; nunca liga suportes sozinho nem enfraquece o perfil ou degrada a malha.
+- **Predefinições rápidas de 1 clique (0.9.2).** Até 8 receitas nomeadas com máquina, bico, objetivo,
+  filamento e opções de trabalho; entram no exportar/importar JSON de definições e aplicam-se sem
+  esconder o que ficou por aplicar.
+- **Preparação em lote simples (0.9.2).** Fila persistente de 1–20 ficheiros 3MF com isolamento de
+  erros por item, estados por item e «Continuar sem reparar» só nas peças em causa.
+- **Métricas geométricas em 3MF com vários tabuleiros/objetos e menos falsos alarmes de reparação (0.9.2).**
+  Saliência, contacto com a mesa/suporte, volume e altura média de suporte medidos a partir dos
+  triângulos reais com transformações; 3MF Bambu/Orca válidos com vértices duplicados/soltos, várias
+  cascas, pintura ou modificadores deixam de gerar pedidos falsos de reparação.
+- **Diagnóstico só dentro do programa (0.9.2).** Relatórios gravados apenas em `<dados>/diagnosticos/`
+  (escrita atómica e rotação), nunca em Downloads/Documentos do utilizador.
 
 ## Novidades da 0.9.1
 
@@ -496,7 +516,7 @@ cd portatil/fonte
 python -m unittest discover -s testes
 ```
 
-A suite completa tem **977 testes** em 52 módulos. Sem slicer, **48 módulos passam (922 testes, 0
+A suite completa tem **1130 testes** em 57 módulos. Sem slicer, **53 módulos passam (1075 testes, 0
 falhas, 0 erros, 15 skips esperados)** com `PREPARAR3MF_IGNORAR_SLICER=1`; os quatro módulos
 restantes (`test_http.py`, `test_novos.py`, `test_preparar.py` e `test_regras_calibracoes.py`) precisam
 do slicer e passam com Anycubic Slicer Next 2.0.0.8 (**55 testes, 0 falhas, 0 skips**). Tudo passou
@@ -511,8 +531,8 @@ Para uma execução rápida, sem slicer:
 make test-noslicer
 ```
 
-Este alvo corre os **48 módulos sem slicer** também listados em `.github/workflows/ci.yml`:
-**48 módulos, 922 testes, 0 falhas, 0 erros, 15 skips esperados** sem slicer; os quatro módulos
+Este alvo corre os **53 módulos sem slicer** também listados em `.github/workflows/ci.yml`:
+**53 módulos, 1075 testes, 0 falhas, 0 erros, 15 skips esperados** sem slicer; os quatro módulos
 `test_http.py`, `test_novos.py`, `test_preparar.py` e `test_regras_calibracoes.py` ainda têm
 asserções de fatiamento real e correm localmente com um slicer instalado (55 testes, 55/55 com o
 Anycubic Slicer Next 2.0.0.8). O GitHub Actions corre as verificações estáticas e o subconjunto sem

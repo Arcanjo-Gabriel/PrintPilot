@@ -1,4 +1,4 @@
-"""Entrada do PrintPilot 0.9.1 (janela + servidor local).
+"""Entrada do PrintPilot 0.9.2 (janela + servidor local).
 
 Duplo clique: garante os dados ao lado do programa, migra os dados antigos na
 primeira abertura, arranca o servidor em 127.0.0.1 e abre a janela no browser

@@ -54,6 +54,7 @@
         </select>
       </label>
       <button id="btn-abrir-pasta" class="btn btn-topo" type="button">Abrir pasta</button>
+      <button id="btn-lote" class="btn btn-topo" type="button" aria-pressed="false">Lote</button>
       <button id="btn-avancado" class="btn btn-topo" type="button" aria-pressed="false">Avançado</button>
       <button id="btn-sair" class="btn btn-topo btn-topo-sair" type="button">Sair</button>
     </div>
@@ -93,6 +94,7 @@
 
         <div class="inicio-grelha">
           <div class="inicio-principal">
+            <section id="predefinicoes-rapidas" class="cartao predefinicoes-rapidas" aria-labelledby="predefinicoes-titulo"></section>
             <div class="cartao inicio-cartao">
               <div id="inicio-aviso" class="painel-aviso oculto" role="alert"></div>
 
@@ -166,6 +168,10 @@
 
     <section id="tela-resultado" class="tela oculto" aria-labelledby="resultado-titulo">
       <div id="resultado-conteudo"></div>
+    </section>
+
+    <section id="tela-lote" class="tela oculto" aria-labelledby="lote-titulo">
+      <div id="lote-conteudo"></div>
     </section>
 
     <section id="tela-avancado" class="tela oculto" aria-labelledby="avancado-titulo">

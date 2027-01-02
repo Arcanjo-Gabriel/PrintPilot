@@ -1,9 +1,16 @@
-"""Exportação de diagnóstico para suporte (0.9.0 Fase 2).
+"""Exportação de diagnóstico para suporte (0.9.0 Fase 2; 0.9.2: pasta interna).
 
 Gera UM ficheiro de texto (``PrintPilot-diagnostico-<data>.txt``) pronto a
 enviar para reportar um bug. Inclui versão, sistema operativo, versão do
 slicer detetado, resumo da impressora/perfil ativo e os últimos logs de
 arranque/erro com traceback.
+
+O relatório é gravado **exclusivamente** na pasta própria do programa,
+``<dados>/diagnosticos/`` (dados configurados por ``PREPARAR3MF_DADOS`` ou
+pasta do utilizador). Nunca é escrito nem descarregado automaticamente para a
+pasta Downloads/Transferências do utilizador. A rotação mantém no máximo
+``MAXIMO_DIAGNOSTICOS`` ficheiros (os mais recentes; um ficheiro pedido com
+nome explícito nunca é apagado pela rotação).
 
 Privacidade (sempre aplicada antes de gravar):
 - remove tokens de sessão e chaves (token=..., cookie p3mf_token, Bearer, etc.);
@@ -26,6 +33,7 @@ from pathlib import Path
 
 from motor import VERSAO
 from motor.caminhos import dados_dir, logs_dir, temp_dir
+from motor.ficheiro import escrever_texto_atomico
 
 _PADROES_TOKEN = [
     (re.compile(r"(token=)[A-Za-z0-9._~+/\-=]+", re.I), r"\1<removido>"),
@@ -192,38 +200,105 @@ def recolher_diagnostico(*, logs_extra: list[Path] | None = None) -> str:
     return limpar_privacidade(texto)
 
 
+MAXIMO_DIAGNOSTICOS = 10
+_PREFIXO = "PrintPilot-diagnostico-"
+
+
+def diagnosticos_dir() -> Path:
+    """Pasta interna onde os relatórios de diagnóstico são guardados."""
+    return (dados_dir() / "diagnosticos").resolve()
+
+
+def _pasta_pessoal_do_utilizador(pasta: Path) -> bool:
+    """Verdadeiro se ``pasta`` estiver em Downloads/Documents/Transferências reais.
+
+    É a trava de segurança da 0.9.2: mesmo que alguma chamada peça um destino
+    explícito, o diagnóstico nunca é escrito na pasta pessoal do utilizador
+    (Downloads/Transferências/Documentos). Os testes usam pastas temporárias,
+    que não caem aqui.
+    """
+    try:
+        alvo = Path(pasta).expanduser().resolve()
+        casa = Path.home().resolve()
+    except OSError:
+        return False
+    protegidas = []
+    for nome in ("Downloads", "Transferências", "Documents"):
+        protegidas.append((casa / nome).resolve())
+    for base in protegidas:
+        try:
+            alvo.relative_to(base)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _rodar_diagnosticos(pasta: Path, manter: str | None = None) -> None:
+    """Mantém apenas os ``MAXIMO_DIAGNOSTICOS`` relatórios mais recentes.
+
+    Só toca em ficheiros ``PrintPilot-diagnostico-*.txt`` criados pelo próprio
+    programa dentro da pasta interna. O ficheiro acabado de criar (``manter``)
+    nunca é removido, mesmo que a pasta já tivesse mais do que o limite.
+    """
+    try:
+        ficheiros = sorted(
+            (p for p in pasta.glob(_PREFIXO + "*.txt") if p.is_file()),
+            key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True,
+        )
+    except OSError:
+        return
+    protegidos = {Path(manter).name} if manter else set()
+    removidos = 0
+    for p in ficheiros:
+        if p.name in protegidos:
+            continue
+        if len(ficheiros) - removidos <= MAXIMO_DIAGNOSTICOS:
+            break
+        try:
+            p.unlink()
+            removidos += 1
+        except OSError:
+            pass
+
+
 def exportar_diagnostico(destino: str | Path | None = None, *, nome: str | None = None,
                          logs_extra: list[Path] | None = None) -> dict:
-    """Grava o diagnóstico num único ficheiro .txt limpo.
+    """Grava o diagnóstico num único ficheiro .txt limpo dentro do programa.
 
-    ``destino`` pode ser uma pasta (fica lá o ficheiro) ou um caminho .txt.
-    Sem destino: pasta de Transferências do utilizador. Nunca sobrescreve um
-    ficheiro existente (acrescenta -2, -3, …). Devolve ``ok``, ``ficheiro``,
-    ``pasta`` e ``bytes``.
+    Sem destino (o caso normal, incluindo a rota HTTP e a UI): grava em
+    ``<dados>/diagnosticos/`` — nunca em Downloads/Transferências do
+    utilizador. ``destino`` explícito só é aceite para chamadas internas
+    (testes/CLI) e tem de ser uma pasta ou um caminho ``.txt``. Nunca
+    sobrescreve um ficheiro existente (acrescenta -2, -3, …). Depois de gravar
+    aplica rotação: no máximo ``MAXIMO_DIAGNOSTICOS`` ficheiros na pasta
+    (mantém os mais recentes). Devolve ``ok``, ``ficheiro``, ``nome``,
+    ``pasta``, ``bytes`` e ``mensagem``.
     """
     texto = recolher_diagnostico(logs_extra=logs_extra)
     agora = datetime.now().strftime("%Y%m%d-%H%M%S")
-    nome_base = nome or f"PrintPilot-diagnostico-{agora}.txt"
+    nome_base = nome or f"{_PREFIXO}{agora}.txt"
     if not nome_base.lower().endswith(".txt"):
         nome_base += ".txt"
+    # O nome é sempre um nome simples dentro da pasta escolhida (nunca
+    # permite escapar para fora da pasta de diagnósticos).
+    nome_base = Path(nome_base).name
     if destino is None:
-        casa = Path.home()
-        for cand in (casa / "Downloads", casa / "Documents"):
-            if cand.is_dir():
-                pasta = cand
-                break
-        else:
-            pasta = Path.cwd()
-        alvo = pasta / nome_base
+        pasta = diagnosticos_dir()
     else:
         d = Path(destino).expanduser()
         if d.suffix.lower() == ".txt":
             pasta = d.parent
-            alvo = d
             nome_base = d.name
         else:
             pasta = d
-            alvo = pasta / nome_base
+    # 0.9.2: o diagnóstico nunca é escrito em Downloads/Transferências/
+    # Documentos do utilizador. A pasta normal é <dados>/diagnosticos; um
+    # destino explícito fora dela tem de ser temporário/controlado.
+    if _pasta_pessoal_do_utilizador(pasta) and Path(pasta).resolve() != diagnosticos_dir():
+        return {"ok": False, "pasta": str(pasta),
+                "mensagem": "O diagnóstico só é guardado na pasta interna do PrintPilot (dados/diagnosticos); nunca em Downloads/Transferências."}
+    alvo = pasta / nome_base
     try:
         pasta.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -232,20 +307,11 @@ def exportar_diagnostico(destino: str | Path | None = None, *, nome: str | None 
     while alvo.exists():
         alvo = pasta / f"{Path(nome_base).stem}-{n}.txt"
         n += 1
-    fd, tmp = tempfile.mkstemp(prefix="PrintPilot-diag-", suffix=".tmp", dir=str(pasta))
-    tmp_path = Path(tmp)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-            f.write(texto)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, alvo)
+        escrever_texto_atomico(alvo, texto, encoding="utf-8", newline="\n")
     except OSError as e:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
         return {"ok": False, "mensagem": f"Não consegui gravar o diagnóstico ({e})."}
+    _rodar_diagnosticos(pasta, manter=alvo.name)
     return {"ok": True, "ficheiro": str(alvo), "nome": alvo.name, "pasta": str(pasta),
             "bytes": len(texto.encode("utf-8")),
             "mensagem": "Diagnóstico exportado. O ficheiro está pronto a enviar para o suporte."}

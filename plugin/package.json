@@ -1,6 +1,6 @@
 {
   "name": "dsh-3mf-portable",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "description": "Liga o DeepSeek Harness ao PrintPilot portátil através do mesmo servidor MCP e da mesma pasta de dados.",
   "type": "module",

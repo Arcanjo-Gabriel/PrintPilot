@@ -49,7 +49,13 @@ _ERROS_409 = {
     "pedido-ja-respondido", "pedido-expirado",
     "corte-fora-limites", "corte-inseguro", "conectores-sem-espaco", "conectores-parede-fina",
     "divisao-bloqueada", "preset-conflito",
+    "predefinicao-limite", "predefinicao-nome-duplicado",
+    "predefinicao-maquina-indisponivel",
+    "lote-em-curso", "lote-concluido", "lote-cancelado", "lote-estado-invalido",
+    "lote-item-sem-decisao", "lote-configuracao-indisponivel", "lote-configuracao-conflito",
 }
+_ERROS_404 = {"predefinicao-nao-encontrada", "lote-nao-encontrado",
+              "lote-item-nao-encontrado"}
 _ERROS_411 = {"tamanho-em-falta"}
 _ERROS_413 = {"pedido-grande"}
 
@@ -219,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
     def _erro_preparacao(self, e: ErroPreparacao) -> None:
         if e.codigo in _ERROS_409:
             status = 409
+        elif e.codigo in _ERROS_404:
+            status = 404
         elif e.codigo in _ERROS_411:
             status = 411
         elif e.codigo in _ERROS_413:
@@ -531,6 +539,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._enviar_json(200, {"ok": True, "divisoes": divisao_servico.listar(q=q)}); return
             if rota == "/api/presets":
                 self._enviar_json(200, {"ok": True, **servico.estado_presets_trabalho()}); return
+            if rota == "/api/predefinicoes":
+                self._enviar_json(200, {"ok": True, **servico.predefinicoes_estado()}); return
+            if rota == "/api/lotes":
+                self._enviar_json(200, {"ok": True, **servico.listar_lotes()}); return
+            if rota.startswith("/api/lotes/"):
+                lid = rota[len("/api/lotes/"):]
+                if lid and "/" not in lid:
+                    self._enviar_json(200, {"ok": True, "lote": servico.obter_lote(lid)}); return
             if rota == "/api/trabalhos":
                 self._enviar_json(200, {"ok": True, "trabalhos": servico.listar_trabalhos()}); return
             if rota.startswith("/api/divisao/"):
@@ -637,10 +653,10 @@ class Handler(BaseHTTPRequestHandler):
             if rota == "/api/diagnostico/exportar":
                 from motor import diagnostico
                 try:
-                    pasta = None
-                    if isinstance(dados, dict) and str(dados.get("pasta") or "").strip():
-                        pasta = str(dados.get("pasta")).strip()
-                    res = diagnostico.exportar_diagnostico(destino=pasta)
+                    # 0.9.2: o destino é sempre a pasta interna do programa
+                    # (<dados>/diagnosticos). Ignora qualquer caminho vindo do
+                    # cliente e nunca escreve em Downloads/Transferências.
+                    res = diagnostico.exportar_diagnostico()
                 except Exception:
                     res = {"ok": False, "mensagem": "Não foi possível exportar o diagnóstico."}
                 self._enviar_json(200, {"ok": True, **res}); return
@@ -666,7 +682,8 @@ class Handler(BaseHTTPRequestHandler):
                     dados.get("correcoes") if isinstance(dados.get("correcoes"), dict) else None,
                     dados.get("remocoes") if isinstance(dados.get("remocoes"), dict) else None,
                     dados.get("operacoes") if isinstance(dados.get("operacoes"), dict) else None,
-                    dados.get("reorganizar"))}); return
+                    dados.get("reorganizar"),
+                    dados.get("otimizador") if isinstance(dados.get("otimizador"), (dict, list)) else None)}); return
             if rota == "/api/validar":
                 self._enviar_json(200, {"ok": True, **servico.validar_plano(str(dados.get("plano_id") or ""))}); return
             if rota == "/api/abrir":
@@ -695,6 +712,30 @@ class Handler(BaseHTTPRequestHandler):
                 self._enviar_json(200, {"ok": True, **divisao_servico.validar_divisao(dados)}); return
             if rota == "/api/divisao/abrir":
                 self._enviar_json(200, {"ok": True, **divisao_servico.abrir_parte(dados)}); return
+            if rota == "/api/predefinicoes":
+                self._enviar_json(200, {"ok": True, **servico.guardar_predefinicao(dados)}); return
+            if rota == "/api/predefinicoes/atualizar":
+                self._enviar_json(200, {"ok": True, **servico.atualizar_predefinicao(dados)}); return
+            if rota == "/api/predefinicoes/remover":
+                self._enviar_json(200, {"ok": True, **servico.remover_predefinicao(dados.get("id"))}); return
+            if rota == "/api/predefinicoes/aplicar":
+                self._enviar_json(200, {"ok": True, **servico.aplicar_predefinicao(dados.get("id"))}); return
+            if rota == "/api/lotes/criar":
+                self._enviar_json(200, {"ok": True, **servico.criar_lote(dados)}); return
+            if rota == "/api/lotes/executar":
+                self._enviar_json(200, {"ok": True, **servico.executar_lote(dados.get("lote_id"))}); return
+            if rota.startswith("/api/lotes/"):
+                resto = rota[len("/api/lotes/"):]
+                if "/" in resto:
+                    lid, acao = resto.split("/", 1)
+                    if acao == "continuar-sem-reparar":
+                        item_id = dados.get("item_id") if "item_id" in dados else dados.get("id")
+                        self._enviar_json(200, {"ok": True, **servico.continuar_sem_reparar_lote(lid, item_id)}); return
+                    if acao == "cancelar":
+                        self._enviar_json(200, {"ok": True, **servico.cancelar_lote(lid)}); return
+                    if acao == "limpar":
+                        self._enviar_json(200, {"ok": True, **servico.limpar_lote(lid)}); return
+                self._enviar_erro(404, "rota-desconhecida", "Rota desconhecida."); return
             if rota == "/api/presets":
                 self._enviar_json(200, {"ok": True, **servico.guardar_preset_trabalho(dados)}); return
             if rota == "/api/presets/remover":

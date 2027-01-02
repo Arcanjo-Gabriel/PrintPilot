@@ -2,7 +2,7 @@
 
 **English** | [Português](README.pt.md)
 
-PrintPilot **0.9.1** (formerly Preparar 3MF) is a local tool for getting `.3mf` and `.stl` files ready for 3D
+PrintPilot **0.9.2** (formerly Preparar 3MF) is a local tool for getting `.3mf` and `.stl` files ready for 3D
 printers. It supports **Anycubic** through official profiles from Anycubic Slicer Next (bundled copies
 are used as a fallback; the default is the Kobra S1 Max Combo with ACE 2 Pro) and **Bambu Lab**
 through official profiles from a local Bambu Studio installation. It also supports **Creality**,
@@ -25,11 +25,11 @@ project. Slicing the final job and printing are actions you take in the slicer.
 
 ## Download
 
-The latest prebuilt packages are v0.9.1, available on the
-[GitHub releases page](https://github.com/Arcanjo-Gabriel/PrintPilot/releases/tag/v0.9.1): a Windows
+The latest prebuilt packages are v0.9.2, available on the
+[GitHub releases page](https://github.com/Arcanjo-Gabriel/PrintPilot/releases/tag/v0.9.2): a Windows
 x64 ZIP, a Linux x64 AppImage and tar, and `SHA256SUMS.txt`. The release notes list the SHA-256
-hashes. The packages do not include user data. Earlier v0.9.0, v0.8.1, v0.8.0, v0.7.5, v0.7.4, v0.7.3,
-v0.7.2 (revision 9), v0.7.1 (revision 8), v0.7.0 (revision 7), v0.6.0 (revision 6) and v0.5.0
+hashes. The packages do not include user data. Earlier v0.9.1, v0.9.0, v0.8.1, v0.8.0, v0.7.5, v0.7.4,
+v0.7.3, v0.7.2 (revision 9), v0.7.1 (revision 8), v0.7.0 (revision 7), v0.6.0 (revision 6) and v0.5.0
 (revision 5) releases remain available on their own release pages.
 
 ## Documentation languages
@@ -40,6 +40,27 @@ available for the [README](README.pt.md), [contributing guide](CONTRIBUTING.pt.m
 [plugin README](plugin/README.pt.md). The application interface is available in Portuguese, English
 and French. The packaged user guides (`LEIA-ME.txt` and `LEIA-ME-Linux.txt`) are complete in
 Portuguese, English and French (sections 1. PT, 2. EN, 3. FR).
+
+## What's new in 0.9.2
+
+- **Visual diagnosis in the 2D SVG preview (0.9.2).** Each part shows name, colour, whether it is
+  painted, non-manifold edges, differing layer height and the prime-tower zone; the legend only shows
+  categories present and each part is focusable with accessible detail. Information only: the
+  original 3MF is not changed.
+- **Opt-in, fail-closed print-parameter optimiser (0.9.2).** Three conservative packages (supports,
+  infill, multi-colour) chosen in the review, with Before → After and ignored rules explained; it
+  never turns supports on by itself and never weakens the profile or degrades the mesh.
+- **One-click quick presets (0.9.2).** Up to 8 named recipes with machine, nozzle, goal, filament and
+  work options; included in JSON settings export/import and applied without hiding anything that
+  could not be applied.
+- **Simple batch preparation (0.9.2).** Persistent queue of 1–20 3MF files with per-item error
+  isolation, per-item states and “Continue without repairing” only for the parts concerned.
+- **Geometric metrics on multi-plate/multi-object 3MF files and fewer false repair alarms (0.9.2).**
+  Overhang, bed/support contact, support volume and average support height are measured from the real
+  triangles with transforms; valid Bambu/Orca 3MF files with duplicated/loose vertices, multiple
+  shells, paint or modifiers no longer trigger false repair requests.
+- **Support diagnostics stay inside the program (0.9.2).** Reports are saved only under
+  `<data>/diagnosticos/` (atomic write and rotation), never in the user's Downloads/Documents.
 
 ## What's new in 0.9.1
 
@@ -476,7 +497,7 @@ cd portatil/fonte
 python -m unittest discover -s testes
 ```
 
-The full suite has **977 tests** in 52 modules. Without a slicer, **48 modules pass (922 tests, 0
+The full suite has **1130 tests** in 57 modules. Without a slicer, **53 modules pass (1075 tests, 0
 failures, 0 errors, 15 expected skips)** when `PREPARAR3MF_IGNORAR_SLICER=1`; the four remaining
 modules (`test_http.py`, `test_novos.py`, `test_preparar.py` and `test_regras_calibracoes.py`) need
 the slicer and pass with Anycubic Slicer Next 2.0.0.8 (**55 tests, 0 failures, 0 skips**). Everything
@@ -491,8 +512,8 @@ For a fast, Slicer-free run:
 make test-noslicer
 ```
 
-This target runs the **48 Slicer-free modules** also listed in `.github/workflows/ci.yml`:
-**48 modules, 922 tests, 0 failures, 0 errors, 15 expected skips** without a slicer; the four modules
+This target runs the **53 Slicer-free modules** also listed in `.github/workflows/ci.yml`:
+**53 modules, 1075 tests, 0 failures, 0 errors, 15 expected skips** without a slicer; the four modules
 `test_http.py`, `test_novos.py`, `test_preparar.py` and `test_regras_calibracoes.py` still contain
 real slicing assertions and run locally with a slicer installed (55 tests, 55/55 with Anycubic
 Slicer Next 2.0.0.8). GitHub Actions runs the static checks and the Slicer-free subset on Ubuntu and

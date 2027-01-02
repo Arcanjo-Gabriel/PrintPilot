@@ -158,7 +158,9 @@ class ImpactoEPrevia(unittest.TestCase):
         self.assertEqual(len(pa["caixas"]), 2)
         self.assertEqual(sorted(c["cor"] for c in pa["caixas"]), ["#00FF00", "#FF0000"])
         for c in pa["caixas"]:
-            self.assertEqual(set(c), {"objeto", "cor", "cor_indice", "x_mm", "y_mm", "w_mm", "h_mm"})
+            self.assertEqual(set(c), {"objeto", "cor", "cor_indice", "x_mm", "y_mm", "w_mm", "h_mm",
+                                      "nome", "pintada", "nao_manifold", "arestas_nao_manifold",
+                                      "altura_camada_mm", "altura_camada_diferente"})
             self.assertIn(c["cor_indice"], (1, 2))
             self.assertGreater(c["w_mm"], 0)
             self.assertGreater(c["h_mm"], 0)
@@ -587,9 +589,12 @@ class HTTPDefinicoes(_DefinicoesBase):
         cls.tmp_srv = tempfile.TemporaryDirectory(prefix="p3mf-091f2-http-")
         cls.home = Path(cls.tmp_srv.name) / "home"
         cls.home.mkdir()
+        (cls.home / "Downloads").mkdir()
         cls.env_srv = patch.dict(os.environ, {
             "PREPARAR3MF_DADOS": cls.tmp_srv.name,
             "PREPARAR3MF_HOME": str(cls.home),
+            "HOME": str(cls.home),
+            "USERPROFILE": str(cls.home),
             "DSH_HOME": str(Path(cls.tmp_srv.name) / "dsh"),
             "PREPARAR3MF_IGNORAR_SLICER": "1",
             "PREPARAR3MF_REGRAS": str(Path(cls.tmp_srv.name) / "regras.yaml"),
@@ -653,6 +658,8 @@ class HTTPDefinicoes(_DefinicoesBase):
         st, obj, _ = self._req("GET", "/api/definicoes/exportar", {"Cookie": self.cookie})
         self.assertEqual(st, 200, obj)
         self.assertTrue(obj["ok"])
+        self.assertTrue(str(Path(obj["ficheiro"]).resolve()).startswith(str(Path(self.home).resolve())),
+                        "a exportação da rota tem de ficar no HOME temporário do teste, nunca no Downloads real")
         doc = json.loads(Path(obj["ficheiro"]).read_text(encoding="utf-8"))
         doc["definicoes"]["assistente"]["tema"] = "claro"
         doc["definicoes"]["assistente"]["cor_destaque"] = "laranja"

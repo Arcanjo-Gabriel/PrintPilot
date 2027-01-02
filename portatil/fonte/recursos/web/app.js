@@ -1,6 +1,6 @@
 'use strict';
 
-/* PrintPilot 0.9.1 — interface local. Sem dependências, sem CDN, sem HTML dinâmico. */
+/* PrintPilot 0.9.2 — interface local. Sem dependências, sem CDN, sem HTML dinâmico. */
 
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
@@ -60,6 +60,17 @@ const estado = {
   arquivo: null,
   trabalho: null,
   plano: null,
+  predefinicoes: [],
+  predefinicoesRevisao: 0,
+  predefinicoesMaximo: 8,
+  predefinicoesCarregando: false,
+  predefinicoesErro: null,
+  predefinicoesAplicando: null,
+  predefinicoesMensagem: null,
+  predefinicoesFeedback: null,
+  predefinicoesAvisos: [],
+  predefinicoesPreferenciaSalvando: false,
+  preferencias: null,
   objetivo: 'equilibrado',
   tipoPeca: 'auto',
   notaUtilizador: '',
@@ -83,6 +94,12 @@ const estado = {
   },
   pendenteAtual: null,
   pendenteDecidindo: false,
+  lote: {
+    ficheiros: [], itens: [], configuracao: '', predefinicaoId: '', otimizador: {},
+    carregando: false, aEnviar: false, aExecutar: false, aRetomar: null, aCancelar: false,
+    aLimpar: false, erro: null, loteAtual: null, lotes: [], lotesCarregando: false,
+    lotesErro: null, mensagem: null, aberto: false,
+  },
   aPreparar: false,
   fluxoAtivo: false,
   abertoAgora: false,
@@ -951,6 +968,7 @@ function contextoErroPadrao(contexto) {
     mcp: 'Não consegui responder ao pedido',
     sair: 'Não consegui encerrar o programa',
     assistente: 'Não consegui guardar a configuração',
+    predefinicoes: 'Não consegui concluir a operação de predefinições',
     geral: 'Não consegui concluir a operação',
   };
   return mapa[contexto] || mapa.geral;
@@ -1291,6 +1309,7 @@ const TITULOS_ECRA = {
   inicio: 'Início',
   revisao: 'Rever resumo',
   resultado: 'Resultado',
+  lote: 'Preparação em lote',
   avancado: 'Avançado',
 };
 
@@ -1303,6 +1322,8 @@ function mostrarTela(nome) {
   }
   const btnAvancado = $('#btn-avancado');
   if (btnAvancado) btnAvancado.setAttribute('aria-pressed', nome === 'avancado' ? 'true' : 'false');
+  const btnLote = $('#btn-lote');
+  if (btnLote) btnLote.setAttribute('aria-pressed', nome === 'lote' ? 'true' : 'false');
   if (nome !== 'carregando') window.scrollTo({ top: 0, behavior: 'auto' });
   const anuncio = $('#anuncio');
   if (anuncio && TITULOS_ECRA[nome]) anuncio.textContent = `Ecrã: ${TITULOS_ECRA[nome]}`;
@@ -1315,7 +1336,8 @@ function mostrarTela(nome) {
 
 function atualizarTituloDocumento() {
   const mapa = {
-    assistente: 'Configuração inicial', inicio: 'Início', revisao: 'Rever resumo', resultado: 'Resultado', avancado: 'Avançado',
+    assistente: 'Configuração inicial', inicio: 'Início', revisao: 'Rever resumo', resultado: 'Resultado',
+    lote: 'Preparação em lote', avancado: 'Avançado',
   };
   document.title = mapa[estado.tela] ? `${mapa[estado.tela]} · PrintPilot` : 'PrintPilot';
 }
@@ -1392,6 +1414,8 @@ function ligarAcoesFixas() {
   if (btnPasta) btnPasta.addEventListener('click', acaoAbrirPastaDados);
   const btnAv = $('#btn-avancado');
   if (btnAv) btnAv.addEventListener('click', () => abrirAvancado(estado.avancado.aba || 'slots'));
+  const btnLote = $('#btn-lote');
+  if (btnLote) btnLote.addEventListener('click', abrirLote);
   const btnSair = $('#btn-sair');
   if (btnSair) btnSair.addEventListener('click', acaoSair);
   const btnFechar = $('#btn-fechar-janela');
@@ -1487,7 +1511,7 @@ async function carregarInicial() {
     const ligacao = opcoesLigacaoInicial(() => {
       if (estado.inicialGeracao === geracao) renderLigacaoInicial();
     });
-    const [saude, assistente, ia, slots, regras, calib, aparencia] = await Promise.all([
+    const [saude, assistente, ia, slots, regras, calib, aparencia, predefinicoes] = await Promise.all([
       api('GET', '/api/saude', undefined, undefined, ligacao),
       api('GET', '/api/assistente', undefined, undefined, ligacao),
       api('GET', '/api/ia/config', undefined, undefined, ligacao),
@@ -1495,11 +1519,19 @@ async function carregarInicial() {
       api('GET', '/api/regras', undefined, undefined, ligacao),
       api('GET', '/api/calibracoes', undefined, undefined, ligacao),
       api('GET', '/api/aparencia', undefined, undefined, ligacao).catch(() => null),
+      api('GET', '/api/predefinicoes', undefined, undefined, ligacao).catch((e) => ({ _erro: e })),
     ]);
     estado.saude = saude;
     estado.assistente = assistente;
     estado.ia = ia.config || {};
     estado.slots = normalizarSlotsLocais(slots.slots);
+    aplicarPredefinicoesCarregadas(predefinicoes);
+    if (predefinicoes && predefinicoes._erro) {
+      // O ficheiro de predefinições pode estar corrompido: o resto do programa
+      // continua a abrir, mas o bloco mostra o erro e não inventa lista vazia.
+      estado.predefinicoesErro = limparMensagem(predefinicoes._erro && predefinicoes._erro.message)
+        || 'Não consegui carregar as predefinições. Nada foi alterado.';
+    }
     estado.regras = regras;
     estado.calib = calib;
     estado.aparencia = aplicarAparenciaLocal((aparencia && aparencia.aparencia) || (assistente && assistente.assistente) || {});
@@ -1510,7 +1542,7 @@ async function carregarInicial() {
       estado.migracao = (mig && mig.migracao) || {};
     } catch (e) { /* a nota de migração é acessória */ }
     const versao = $('#rodape-versao');
-    if (versao) versao.textContent = `PrintPilot ${saude.versao || '0.9.1'}`;
+    if (versao) versao.textContent = `PrintPilot ${saude.versao || '0.9.2'}`;
     ajustarObjetivoSeNecessario();
     estado.wizard = { iniciado: false, passo: 1 };
     if (!assistenteConcluido()) iniciarWizard(1);
@@ -1992,6 +2024,558 @@ function renderLateralInicio() {
   renderLateralHistorico();
 }
 
+/* ---------- v0.9.2 Fase 3: predefinições rápidas de 1 clique ---------- */
+
+const PREDEFINICOES_MAXIMO = 8;
+const PREDEFINICOES_PACOTES = { suportes: 'Suportes', enchimento: 'Enchimento', multicor: 'Multicor' };
+
+function abrirNoSlicerAtivo() {
+  const a = estado.assistente && estado.assistente.assistente;
+  return !(a && a.abrir_no_slicer === false);
+}
+
+function aplicarPredefinicoesCarregadas(resp) {
+  const r = resp && typeof resp === 'object' ? resp : {};
+  estado.predefinicoes = Array.isArray(r.predefinicoes)
+    ? r.predefinicoes.filter((p) => p && typeof p === 'object') : [];
+  estado.predefinicoesRevisao = Number(r.revisao) || 0;
+  estado.predefinicoesMaximo = Math.max(1, Number(r.maximo) || PREDEFINICOES_MAXIMO);
+  estado.predefinicoesErro = null;
+}
+
+async function carregarPredefinicoes() {
+  if (estado.predefinicoesCarregando) return;
+  estado.predefinicoesCarregando = true;
+  estado.predefinicoesErro = null;
+  try {
+    const r = await api('GET', '/api/predefinicoes');
+    aplicarPredefinicoesCarregadas(r);
+  } catch (e) {
+    estado.predefinicoesErro = limparMensagem(e && e.message) || 'Não consegui carregar as predefinições.';
+  } finally {
+    estado.predefinicoesCarregando = false;
+    if (estado.tela === 'inicio') renderPredefinicoesRapidas();
+  }
+}
+
+function predefinicaoPreferenciasAtuais() {
+  const p = estado.plano && typeof estado.plano === 'object' ? estado.plano : null;
+  const guardadas = (estado.preferencias && typeof estado.preferencias === 'object') ? estado.preferencias : {};
+  const doPlano = Boolean(p && !p.aplicado_em);
+  const aplicadas = (p && p.aplicado_em && p.malhas_avancado_aplicadas && typeof p.malhas_avancado_aplicadas === 'object')
+    ? p.malhas_avancado_aplicadas : {};
+  const otimAplicado = (p && p.aplicado_em && p.otimizador_aplicado && Array.isArray(p.otimizador_aplicado.pacotes))
+    ? p.otimizador_aplicado.pacotes : [];
+  const reorg = doPlano
+    ? Boolean(p.malhas_ui_reorganizar)
+    : Boolean((p && p.aplicado_em && aplicadas.reorganizar)
+      || (guardadas.reorganizacao && guardadas.reorganizacao.reorganizar));
+  const reparar = doPlano
+    ? Boolean(p.malhas_ui_reparar)
+    : Boolean((p && p.aplicado_em && aplicadas.operacoes && aplicadas.operacoes.reparar)
+      || (guardadas.reparacao && guardadas.reparacao.reparar));
+  let pecas = [];
+  if (doPlano && p.malhas_ui_pecas && typeof p.malhas_ui_pecas === 'object') {
+    pecas = Object.keys(p.malhas_ui_pecas).filter((k) => p.malhas_ui_pecas[k]).map(String);
+  } else if (p && p.aplicado_em && aplicadas.operacoes && Array.isArray(aplicadas.operacoes.reparar_pecas)) {
+    pecas = aplicadas.operacoes.reparar_pecas.map(String);
+  } else if (!doPlano && guardadas.reparacao && Array.isArray(guardadas.reparacao.pecas)) {
+    pecas = guardadas.reparacao.pecas.map(String);
+  }
+  const otimizador = {};
+  for (const id of Object.keys(PREDEFINICOES_PACOTES)) {
+    if (doPlano) otimizador[id] = Boolean(p.otimizador_ui && p.otimizador_ui[id]);
+    else otimizador[id] = Boolean(otimAplicado.map(String).includes(id)
+      || (guardadas.otimizador && guardadas.otimizador[id]));
+  }
+  return {
+    reorganizacao: { reorganizar: reorg },
+    reparacao: { reparar, pecas },
+    otimizador,
+  };
+}
+
+function predefinicaoConfigAtual() {
+  const a = (estado.assistente && estado.assistente.assistente) || {};
+  const d = (estado.assistente && estado.assistente.deteccao) || {};
+  const impressora = String(a.impressora_id || d.impressora_id || impressoraAssistenteId() || '');
+  const perfil = String(a.perfil_id || d.perfil_id || impressora);
+  const marca = String(a.marca_id || d.marca_id || marcaAtualId() || 'anycubic');
+  const bico = String(a.bico_mm || bicoAssistente() || '0.4');
+  const prefs = predefinicaoPreferenciasAtuais();
+  return {
+    impressora,
+    perfil_id: perfil,
+    marca_id: marca,
+    bico_mm: bico,
+    objetivo: String(estado.objetivo || (estado.regras && estado.regras.resumo && estado.regras.resumo.objetivo_padrao) || 'equilibrado'),
+    tipo_peca: String(estado.tipoPeca || 'auto'),
+    nota_utilizador: String(estado.notaUtilizador || ''),
+    filamento: clonarSlots(estado.slots),
+    reorganizacao: { reorganizar: Boolean(prefs.reorganizacao.reorganizar) },
+    reparacao: { reparar: Boolean(prefs.reparacao.reparar), pecas: prefs.reparacao.pecas.slice(0, 64) },
+    abrir_no_slicer: abrirNoSlicerAtivo(),
+    otimizador: {
+      suportes: Boolean(prefs.otimizador.suportes),
+      enchimento: Boolean(prefs.otimizador.enchimento),
+      multicor: Boolean(prefs.otimizador.multicor),
+    },
+  };
+}
+
+/* Aplica as preferências guardadas (reorganização, reparação seletiva,
+   otimizador) ao plano visível, só quando a opção existe no plano. Devolve a
+   lista de opções que não puderam ser ativadas (fail-closed, sem inventar). */
+function aplicarPreferenciasAoPlano(plano, prefs) {
+  const avisos = [];
+  if (!plano || typeof plano !== 'object' || !prefs || typeof prefs !== 'object') return avisos;
+  if (plano.aplicado_em) {
+    const querAlgo = Boolean((prefs.reorganizacao && prefs.reorganizacao.reorganizar)
+      || (prefs.reparacao && (prefs.reparacao.reparar || (Array.isArray(prefs.reparacao.pecas) && prefs.reparacao.pecas.length)))
+      || Object.keys(PREDEFINICOES_PACOTES).some((id) => prefs.otimizador && prefs.otimizador[id] === true));
+    if (querAlgo) avisos.push({ campo: 'plano-aplicado', codigo: 'indisponivel' });
+    return avisos;
+  }
+  const ma = plano.malhas_avancado || {};
+  const reorg = ma.reorganizacao || {};
+  const reorgDisp = Boolean(reorg.ok && Number(reorg.total_tabuleiros || 0) >= 2);
+  const querReorg = Boolean(prefs.reorganizacao && prefs.reorganizacao.reorganizar);
+  if (querReorg && !reorgDisp) avisos.push({ campo: 'reorganizacao', codigo: 'indisponivel' });
+  plano.malhas_ui_reorganizar = Boolean(querReorg && reorgDisp);
+  const rep = ma.reparacao || {};
+  const repPecas = ma.reparacao_pecas || {};
+  const pecas = Array.isArray(repPecas.pecas) ? repPecas.pecas : [];
+  const haDefeito = Number(repPecas.com_problemas || 0) > 0
+    || pecas.some((p) => p && p.tem_problemas);
+  const querRep = Boolean(prefs.reparacao && prefs.reparacao.reparar);
+  // Um 3MF válido/limpo não precisa de reparação: pedir a preferência não é
+  // uma indisponibilidade nem um erro. Só se avisa quando há defeitos reais.
+  if (querRep && !rep.disponivel && haDefeito) avisos.push({ campo: 'reparacao', codigo: 'indisponivel' });
+  plano.malhas_ui_reparar = Boolean(querRep && rep.disponivel);
+  const desejadas = Array.isArray(prefs.reparacao && prefs.reparacao.pecas)
+    ? prefs.reparacao.pecas.map(String) : [];
+  plano.malhas_ui_pecas = {};
+  if (desejadas.length) {
+    const elegiveis = new Set(pecas.filter((p) => p && p.elegivel && p.tem_problemas
+      && !(p.problemas && Number(p.problemas.arestas_nao_manifold || 0) > 0)).map((p) => String(p.id)));
+    let faltam = 0;
+    for (const id of desejadas) {
+      if (elegiveis.has(String(id))) plano.malhas_ui_pecas[String(id)] = true;
+      else faltam += 1;
+    }
+    if (faltam && haDefeito) avisos.push({ campo: 'reparacao_pecas', codigo: 'indisponivel' });
+  }
+  if (!plano.otimizador_ui || typeof plano.otimizador_ui !== 'object') plano.otimizador_ui = {};
+  const pacotes = Array.isArray(plano.otimizador && plano.otimizador.pacotes) ? plano.otimizador.pacotes : [];
+  const dispOtim = new Map();
+  for (const p of pacotes) if (p && p.id) dispOtim.set(String(p.id), Boolean(p && p.disponivel));
+  const estadoOtim = (prefs.otimizador && typeof prefs.otimizador === 'object') ? prefs.otimizador : {};
+  for (const id of Object.keys(PREDEFINICOES_PACOTES)) {
+    const quer = estadoOtim[id] === true;
+    const disp = dispOtim.get(id) === true;
+    if (quer && !disp) avisos.push({ campo: 'otimizador', codigo: 'indisponivel', valor: id });
+    plano.otimizador_ui[id] = Boolean(quer && disp);
+  }
+  return avisos;
+}
+
+function mensagemIgnoradoPredefinicao(aviso) {
+  const campo = String((aviso && aviso.campo) || '');
+  const mapa = {
+    maquina: 'A máquina da predefinição não está disponível neste estado: impressora, perfil e bico ficaram como estavam.',
+    filamento: 'Não foi possível guardar o filamento: os slots ficaram como estavam.',
+    reorganizacao: 'Reorganização de tabuleiros indisponível para este ficheiro: não foi ativada.',
+    reparacao: 'Reparação da malha indisponível para este ficheiro: não foi ativada.',
+    reparacao_pecas: 'Algumas peças da reparação seletiva não existem ou não são reparáveis neste ficheiro: essas ficaram por selecionar.',
+    otimizador: 'Alguns pacotes do otimizador não estão disponíveis para este ficheiro: esses ficaram desligados.',
+    'plano-aplicado': 'O plano atual já criou um ficheiro novo: a reorganização, a reparação e o otimizador ficam guardados para o próximo plano e não alteram o ficheiro já criado.',
+    plano: 'A impressora ou o bico mudou: o plano atual foi calculado com a máquina anterior. Volta ao início e usa «Rever resumo» para o recalcular antes de aplicar.',
+  };
+  return mapa[campo] || 'Uma opção da predefinição não pôde ser aplicada.';
+}
+
+function mensagensIgnoradosPredefinicao(ignorados) {
+  const lista = Array.isArray(ignorados) ? ignorados : [];
+  const campos = new Set(lista.map((x) => String((x && x.campo) || '')));
+  const saida = [];
+  const maq = ['impressora', 'perfil', 'bico', 'assistente'].some((c) => campos.has(c));
+  if (maq) saida.push(mensagemIgnoradoPredefinicao({ campo: 'maquina' }));
+  for (const campo of ['filamento', 'reorganizacao', 'reparacao', 'reparacao_pecas', 'otimizador', 'plano-aplicado', 'plano']) {
+    if (campos.has(campo)) saida.push(mensagemIgnoradoPredefinicao({ campo }));
+  }
+  return saida;
+}
+
+function resumoFilamentoPredefinicao(pr) {
+  const lista = Array.isArray(pr.filamento) ? pr.filamento : [];
+  const partes = [];
+  for (const s of lista) {
+    if (!s || (!s.material && !s.cor)) continue;
+    const nome = String(s.nome || '').trim();
+    partes.push(`${String(s.material || '—')} ${String(s.cor || '')}${nome ? ' (' + nome + ')' : ''}`.trim());
+  }
+  return partes.length ? partes.join(' · ') : '—';
+}
+
+function resumoOpcoesPredefinicao(pr) {
+  const partes = [pr.abrir_no_slicer === false ? 'Sem abertura automática' : 'Abrir no slicer automaticamente'];
+  if (pr.reorganizacao && pr.reorganizacao.reorganizar === true) partes.push('Reorganizar tabuleiros');
+  if (pr.reparacao && pr.reparacao.reparar === true) partes.push('Reparar a malha');
+  if (pr.reparacao && Array.isArray(pr.reparacao.pecas) && pr.reparacao.pecas.length) partes.push('Reparação seletiva');
+  for (const id of Object.keys(PREDEFINICOES_PACOTES)) {
+    if (pr.otimizador && pr.otimizador[id] === true) partes.push(['Otimizador:', PREDEFINICOES_PACOTES[id]]);
+  }
+  return partes;
+}
+
+function renderPredefinicoesRapidas() {
+  const alvo = $('#predefinicoes-rapidas');
+  if (!alvo) return;
+  const foco = capturarFoco(alvo);
+  limpar(alvo);
+  const lista = Array.isArray(estado.predefinicoes) ? estado.predefinicoes : [];
+  const maximo = Math.max(1, Number(estado.predefinicoesMaximo) || PREDEFINICOES_MAXIMO);
+  const cheio = lista.length >= maximo;
+  const ocupadoPredef = Boolean(estado.predefinicoesAplicando);
+  const cab = h('div', { class: 'linha-titulo' },
+    h('h2', { class: 'predefinicoes-titulo', id: 'predefinicoes-titulo' }, 'Predefinições rápidas'),
+    badge(`${lista.length}/${maximo}`, cheio ? 'aviso' : 'info'));
+  const ajuda = h('p', { class: 'ajuda' },
+    'Guarda até 8 combinações de trabalho e aplica-as com um clique. As predefinições nunca guardam segredos nem chaves de IA; o ficheiro original e os planos já preparados não são alterados.');
+  alvo.append(cab, ajuda);
+  if (estado.predefinicoesCarregando && !lista.length) {
+    alvo.append(h('p', { class: 'ajuda', role: 'status' }, 'A carregar as predefinições…'));
+    return;
+  }
+  if (estado.predefinicoesErro) {
+    const btnTentar = h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button', id: 'predefinicoes-tentar' }, 'Tentar de novo');
+    btnTentar.addEventListener('click', () => {
+      estado.predefinicoesErro = null;
+      estado.predefinicoesCarregando = false;
+      renderPredefinicoesRapidas();
+      carregarPredefinicoes();
+    });
+    alvo.append(h('div', { class: 'predefinicoes-erro', role: 'alert' },
+      h('p', {}, 'Não consegui carregar as predefinições. Nada foi alterado.'), btnTentar));
+  }
+  if (!lista.length && !estado.predefinicoesErro) {
+    alvo.append(h('p', { class: 'nota' },
+      'Ainda não há predefinições guardadas. Guarda a configuração atual para a reutilizares com um clique.'));
+  }
+  if (lista.length) {
+    const ul = h('ul', { class: 'predefinicoes-lista' });
+    for (const pr of lista) {
+      const pid = String((pr && pr.id) || '');
+      if (!pid) continue;
+      const aplicando = estado.predefinicoesAplicando === pid;
+      const btnAplicar = h('button', {
+        class: 'btn btn-primario btn-pequeno', type: 'button', id: `predefinicao-aplicar-${pid}`,
+        disabled: ocupadoPredef || estado.predefinicoesCarregando,
+        'aria-busy': aplicando ? 'true' : null,
+      }, aplicando ? 'A aplicar…' : 'Aplicar');
+      btnAplicar.addEventListener('click', () => aplicarPredefinicaoRapida(pr));
+      const btnRenomear = h('button', {
+        class: 'btn btn-secundario btn-pequeno', type: 'button', id: `predefinicao-renomear-${pid}`,
+        disabled: ocupadoPredef,
+      }, 'Renomear');
+      btnRenomear.addEventListener('click', () => abrirDialogoPredefinicao(pr));
+      const btnEliminar = h('button', {
+        class: 'btn btn-perigo btn-pequeno', type: 'button', id: `predefinicao-eliminar-${pid}`,
+        disabled: ocupadoPredef,
+      }, 'Eliminar');
+      btnEliminar.addEventListener('click', () => eliminarPredefinicaoRapida(pr));
+      const resumo = h('div', { class: 'predefinicao-resumo' },
+        h('span', { class: 'predefinicao-resumo-linha' },
+          h('span', {}, 'Impressora:'), ' ', h('span', { 'data-i18n-ignore': '' }, String(pr.impressora || '—')),
+          ' · ', h('span', {}, 'Bico:'), ' ', `${fmtNum(Number(pr.bico_mm), 2)} mm`,
+          ' · ', h('span', {}, 'Objetivo:'), ' ', rotuloObjetivo(String(pr.objetivo || ''))),
+        h('span', { class: 'predefinicao-resumo-linha' },
+          h('span', {}, 'Filamento:'), ' ', h('span', { 'data-i18n-ignore': '' }, resumoFilamentoPredefinicao(pr))),
+        h('span', { class: 'predefinicao-marcas' },
+          ...resumoOpcoesPredefinicao(pr).map((t) => h('span', { class: 'predefinicao-marca' },
+            ...(Array.isArray(t) ? [t[0], ' ', t[1]] : [t])))));
+      ul.append(h('li', { class: 'predefinicao-item', id: `predefinicao-${pid}` },
+        h('div', { class: 'predefinicao-nome' }, h('strong', { 'data-i18n-ignore': '' }, String(pr.nome || ''))),
+        resumo,
+        h('div', { class: 'predefinicao-acoes' }, btnAplicar, btnRenomear, btnEliminar)));
+    }
+    alvo.append(ul);
+  }
+  if (estado.predefinicoesFeedback) {
+    alvo.append(h('p', { class: `predefinicoes-feedback ${estado.predefinicoesFeedback.tipo || 'ok'}`, role: 'status' },
+      estado.predefinicoesFeedback.texto));
+  }
+  const avisos = Array.isArray(estado.predefinicoesAvisos) ? estado.predefinicoesAvisos : [];
+  if (avisos.length) {
+    alvo.append(h('div', { class: 'predefinicoes-avisos', role: 'status' },
+      h('p', {}, 'Predefinição aplicada, mas há opções por aplicar:'),
+      h('ul', {}, avisos.map((t) => h('li', {}, String(t))))));
+  }
+  const chkAbrir = h('input', {
+    type: 'checkbox', id: 'predefinicao-abrir-no-slicer', checked: abrirNoSlicerAtivo(),
+    disabled: estado.predefinicoesPreferenciaSalvando || ocupadoPredef,
+  });
+  chkAbrir.addEventListener('change', () => guardarPreferenciaAbrirNoSlicer(chkAbrir.checked));
+  alvo.append(h('label', { for: 'predefinicao-abrir-no-slicer', class: 'campo-check predefinicao-abrir' },
+    chkAbrir, ' ', 'Abrir no slicer automaticamente depois de validar'));
+  const inpNome = h('input', {
+    type: 'text', id: 'predefinicao-nome', maxlength: '60', autocomplete: 'off', spellcheck: 'false',
+    placeholder: 'Nome da nova predefinição', 'aria-label': 'Nome da nova predefinição',
+    disabled: cheio || ocupadoPredef || estado.predefinicoesCarregando,
+  });
+  const btnGuardar = h('button', {
+    class: 'btn btn-secundario btn-pequeno', type: 'button', id: 'predefinicao-guardar',
+    disabled: cheio || ocupadoPredef || estado.predefinicoesCarregando,
+    title: cheio ? 'O limite de 8 predefinições foi atingido. Elimina uma predefinição antes de guardares outra.' : '',
+  }, 'Guardar configuração atual');
+  btnGuardar.addEventListener('click', () => guardarPredefinicaoAtual());
+  alvo.append(h('div', { class: 'predefinicao-guardar-linha' }, inpNome, btnGuardar));
+  if (cheio) {
+    alvo.append(h('p', { class: 'predefinicoes-limite', role: 'status' },
+      'O limite de 8 predefinições foi atingido. Elimina uma predefinição antes de guardares outra.'));
+  }
+  // Estado atual que seria guardado: dá feedback imediato do que a
+  // predefinição vai capturar (impressora, filamento e opções de trabalho).
+  const atual = predefinicaoConfigAtual();
+  const estadoAtual = h('div', { class: 'predefinicao-estado-atual', id: 'predefinicao-estado-atual' },
+    h('p', { class: 'predefinicao-estado-titulo' }, 'Configuração atual que será guardada'),
+    h('p', { class: 'predefinicao-resumo-linha' },
+      h('span', {}, 'Impressora:'), ' ', h('span', { 'data-i18n-ignore': '' }, String(atual.impressora || '—')),
+      ' · ', h('span', {}, 'Bico:'), ' ', `${fmtNum(Number(atual.bico_mm), 2)} mm`,
+      ' · ', h('span', {}, 'Objetivo:'), ' ', rotuloObjetivo(String(atual.objetivo || '')),
+      ' · ', h('span', {}, 'Filamento:'), ' ', h('span', { 'data-i18n-ignore': '' }, resumoFilamentoPredefinicao(atual))),
+    h('p', { class: 'predefinicao-marcas' },
+      ...resumoOpcoesPredefinicao(atual).map((t) => h('span', { class: 'predefinicao-marca' },
+        ...(Array.isArray(t) ? [t[0], ' ', t[1]] : [t])))));
+  alvo.append(estadoAtual);
+  if (foco) restaurarFoco(foco, '#predefinicoes-titulo');
+}
+
+async function guardarPreferenciaAbrirNoSlicer(ligado) {
+  if (estado.predefinicoesPreferenciaSalvando) return;
+  estado.predefinicoesPreferenciaSalvando = true;
+  renderPredefinicoesRapidas();
+  try {
+    const resp = await api('POST', '/api/assistente', { abrir_no_slicer: Boolean(ligado) });
+    estado.assistente = resp;
+    estado.predefinicoesFeedback = {
+      tipo: 'ok', texto: ligado ? 'Abertura automática ligada.' : 'Abertura automática desligada.',
+    };
+  } catch (e) {
+    mostrarErro(e, { contexto: 'predefinicoes' });
+  } finally {
+    estado.predefinicoesPreferenciaSalvando = false;
+    if (estado.tela === 'inicio') renderPredefinicoesRapidas();
+  }
+}
+
+async function guardarPredefinicaoAtual() {
+  if (estado.predefinicoesAplicando || estado.predefinicoesCarregando) return;
+  if (estado.fluxoAtivo || estado.aPreparar) return;
+  const inp = $('#predefinicao-nome');
+  const nome = inp ? String(inp.value || '').trim() : '';
+  if (!nome) {
+    estado.predefinicoesFeedback = { tipo: 'aviso', texto: 'Indica um nome para a predefinição.' };
+    renderPredefinicoesRapidas();
+    if (inp) { try { inp.focus(); } catch (e) { /* opcional */ } }
+    return;
+  }
+  if (estado.predefinicoes.length >= estado.predefinicoesMaximo) {
+    estado.predefinicoesFeedback = {
+      tipo: 'aviso', texto: 'O limite de 8 predefinições foi atingido. Elimina uma predefinição antes de guardares outra.',
+    };
+    renderPredefinicoesRapidas();
+    return;
+  }
+  estado.predefinicoesCarregando = true;
+  renderPredefinicoesRapidas();
+  try {
+    const r = await api('POST', '/api/predefinicoes', { nome, ...predefinicaoConfigAtual() });
+    aplicarPredefinicoesCarregadas(r);
+    estado.predefinicoesFeedback = { tipo: 'ok', texto: 'Predefinição guardada.' };
+    estado.predefinicoesAvisos = [];
+    estado.predefinicoesMensagem = null;
+  } catch (e) {
+    estado.predefinicoesFeedback = { tipo: 'erro', texto: limparMensagem(e && e.message) || 'Não consegui guardar a predefinição.' };
+    mostrarErro(e, { contexto: 'predefinicoes' });
+  } finally {
+    estado.predefinicoesCarregando = false;
+    if (estado.tela === 'inicio') renderPredefinicoesRapidas();
+  }
+}
+
+async function aplicarPredefinicaoRapida(pr) {
+  if (!pr || estado.predefinicoesAplicando) return;
+  if (estado.fluxoAtivo || estado.aPreparar) return;
+  const pid = String(pr.id || '');
+  if (!pid) return;
+  estado.predefinicoesAplicando = pid;
+  estado.predefinicoesAvisos = [];
+  renderPredefinicoesRapidas();
+  try {
+    const r = await api('POST', '/api/predefinicoes/aplicar', { id: pid });
+    if (r && r.assistente) estado.assistente = r.assistente;
+    if (r && Array.isArray(r.slots)) estado.slots = normalizarSlotsLocais(r.slots);
+    const prefs = (r && r.preferencias && typeof r.preferencias === 'object') ? r.preferencias : {};
+    estado.objetivo = String(prefs.objetivo || estado.objetivo || 'equilibrado');
+    estado.tipoPeca = String(prefs.tipo_peca || 'auto');
+    estado.notaUtilizador = String(prefs.nota_utilizador || '');
+    estado.preferencias = {
+      reorganizacao: { reorganizar: Boolean(prefs.reorganizacao && prefs.reorganizacao.reorganizar) },
+      reparacao: {
+        reparar: Boolean(prefs.reparacao && prefs.reparacao.reparar),
+        pecas: Array.isArray(prefs.reparacao && prefs.reparacao.pecas) ? prefs.reparacao.pecas.map(String) : [],
+      },
+      otimizador: {
+        suportes: Boolean(prefs.otimizador && prefs.otimizador.suportes),
+        enchimento: Boolean(prefs.otimizador && prefs.otimizador.enchimento),
+        multicor: Boolean(prefs.otimizador && prefs.otimizador.multicor),
+      },
+    };
+    let ignorados = Array.isArray(r && r.ignorados) ? r.ignorados : [];
+    if (estado.plano) ignorados = ignorados.concat(aplicarPreferenciasAoPlano(estado.plano, estado.preferencias));
+    if (estado.plano && !estado.plano.aplicado_em && (r && r.aplicado && (r.aplicado.impressora || r.aplicado.bico))) {
+      // Um plano calculado para outra impressora/bico fica desatualizado: avisa
+      // sem o apagar nem o recalcular sozinho (o utilizador decide).
+      const op = estado.plano.opcoes || {};
+      const impPlano = String(op.impressora || '');
+      const bicoPlano = String(op.bico_mm || '');
+      if ((impPlano && impPlano !== String(estado.assistente && estado.assistente.assistente && estado.assistente.assistente.impressora_id || ''))
+        || (bicoPlano && bicoPlano !== String(bicoAssistente() || ''))) {
+        ignorados = ignorados.concat([{ campo: 'plano', codigo: 'desatualizado' }]);
+      }
+    }
+    const avisos = mensagensIgnoradosPredefinicao(ignorados);
+    estado.predefinicoesAvisos = avisos;
+    if (avisos.length) {
+      estado.predefinicoesFeedback = { tipo: 'aviso', texto: 'Predefinição aplicada, com pontos por aplicar.' };
+      toast('Predefinição aplicada, mas nem tudo ficou ativo. Vê os avisos no bloco de predefinições.', 'aviso', 6000);
+    } else {
+      estado.predefinicoesFeedback = { tipo: 'ok', texto: 'Predefinição aplicada.' };
+      toast('Predefinição aplicada.', 'ok', 3200);
+    }
+    estado.predefinicoesMensagem = null;
+    if (estado.tela === 'revisao') {
+      renderRevisao();
+    } else if (estado.tela === 'inicio') {
+      renderObjetivosInicio();
+      const selTipo = $('#tipo-peca');
+      if (selTipo) selTipo.value = estado.tipoPeca;
+      const inNota = $('#nota-utilizador');
+      if (inNota) inNota.value = estado.notaUtilizador;
+      renderLateralInicio();
+      renderContextoInicio();
+      renderPredefinicoesRapidas();
+    } else {
+      renderPredefinicoesRapidas();
+    }
+  } catch (e) {
+    estado.predefinicoesFeedback = { tipo: 'erro', texto: limparMensagem(e && e.message) || 'Não consegui aplicar a predefinição.' };
+    mostrarErro(e, { contexto: 'predefinicoes' });
+  } finally {
+    estado.predefinicoesAplicando = null;
+    if (estado.tela === 'inicio') renderPredefinicoesRapidas();
+  }
+}
+
+function abrirDialogoPredefinicao(pr) {
+  if (!pr || interfaceBloqueada()) return;
+  const existente = document.getElementById('predefinicao-dialogo');
+  if (existente) { fecharModal(existente); existente.remove(); }
+  const caixa = h('div', {
+    id: 'predefinicao-dialogo', class: 'modal-fundo', role: 'dialog', 'aria-modal': 'true',
+    'aria-labelledby': 'predefinicao-dialogo-titulo', 'data-esc': '1',
+  });
+  const conteudo = h('div', { class: 'modal-caixa estreita' });
+  const fechar = () => {
+    caixa._cancelar = null;
+    fecharModal(caixa);
+    if (caixa.parentNode) caixa.remove();
+  };
+  const btnX = h('button', { class: 'modal-fechar', type: 'button', 'aria-label': 'Fechar', title: 'Fechar' }, '×');
+  btnX.addEventListener('click', fechar);
+  const input = h('input', {
+    type: 'text', id: 'predefinicao-nome-editar', maxlength: '60', autocomplete: 'off', spellcheck: 'false',
+    value: String(pr.nome || ''), 'aria-label': 'Nome da predefinição',
+  });
+  const btnCancelar = h('button', { class: 'btn btn-secundario', type: 'button' }, 'Cancelar');
+  btnCancelar.addEventListener('click', fechar);
+  const btnNome = h('button', { class: 'btn btn-primario', type: 'button', id: 'predefinicao-guardar-nome' }, 'Guardar nome');
+  const btnAtualizar = h('button', { class: 'btn btn-secundario', type: 'button', id: 'predefinicao-atualizar-atual' }, 'Atualizar com a configuração atual');
+  const ocupar = (sim) => {
+    for (const b of [btnNome, btnAtualizar, input]) b.disabled = Boolean(sim);
+  };
+  const gravar = async (atualizarConfig) => {
+    if (btnNome.disabled) return;
+    const nome = String(input.value || '').trim();
+    if (!nome) {
+      toast('Indica um nome para a predefinição.', 'aviso', 3200);
+      try { input.focus(); } catch (e) { /* opcional */ }
+      return;
+    }
+    ocupar(true);
+    try {
+      const payload = atualizarConfig ? { id: pr.id, nome, ...predefinicaoConfigAtual() } : { id: pr.id, nome };
+      const r = await api('POST', '/api/predefinicoes/atualizar', payload);
+      aplicarPredefinicoesCarregadas(r);
+      estado.predefinicoesFeedback = {
+        tipo: 'ok', texto: atualizarConfig ? 'Predefinição atualizada com a configuração atual.' : 'Nome da predefinição atualizado.',
+      };
+      estado.predefinicoesAvisos = [];
+      fechar();
+      if (estado.tela === 'inicio') renderPredefinicoesRapidas();
+      toast(atualizarConfig ? 'Predefinição atualizada.' : 'Nome da predefinição atualizado.', 'ok', 3200);
+    } catch (e) {
+      ocupar(false);
+      mostrarErro(e, { contexto: 'predefinicoes' });
+    }
+  };
+  btnNome.addEventListener('click', () => gravar(false));
+  btnAtualizar.addEventListener('click', () => gravar(true));
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); gravar(false); }
+  });
+  conteudo.append(
+    btnX,
+    h('h2', { class: 'modal-titulo', id: 'predefinicao-dialogo-titulo' }, 'Renomear ou atualizar predefinição'),
+    h('p', { class: 'modal-texto' },
+      'Renomear só muda o nome. Atualizar com a configuração atual substitui também a impressora, o filamento e as opções de trabalho guardadas; os planos e ficheiros já preparados não são alterados.'),
+    h('div', { class: 'campo' }, h('label', { for: 'predefinicao-nome-editar' }, 'Nome'), input),
+    h('div', { class: 'modal-acoes' }, btnCancelar, btnAtualizar, btnNome));
+  caixa.append(conteudo);
+  caixa.addEventListener('click', (ev) => { if (ev.target === caixa) fechar(); });
+  caixa._cancelar = fechar;
+  document.body.append(caixa);
+  abrirModal(caixa, { foco: input });
+}
+
+async function eliminarPredefinicaoRapida(pr) {
+  if (!pr || estado.predefinicoesAplicando) return;
+  if (estado.fluxoAtivo || estado.aPreparar) return;
+  const confirmado = await pedirConfirmacao({
+    titulo: 'Eliminar esta predefinição?',
+    paragrafos: ['A predefinição deixa de estar disponível para aplicação imediata. Os planos e ficheiros já preparados não são alterados.'],
+    extra: { rotulo: 'Predefinição', valor: String(pr.nome || '') },
+    confirmar: 'Eliminar', cancelar: 'Manter', perigo: true, icone: 'aviso',
+  });
+  if (!confirmado) return;
+  estado.predefinicoesAplicando = String(pr.id || '');
+  renderPredefinicoesRapidas();
+  try {
+    const r = await api('POST', '/api/predefinicoes/remover', { id: String(pr.id || '') });
+    aplicarPredefinicoesCarregadas(r);
+    estado.predefinicoesFeedback = { tipo: 'ok', texto: 'Predefinição eliminada.' };
+    estado.predefinicoesAvisos = [];
+    toast('Predefinição eliminada.', 'ok', 3200);
+  } catch (e) {
+    mostrarErro(e, { contexto: 'predefinicoes' });
+  } finally {
+    estado.predefinicoesAplicando = null;
+    if (estado.tela === 'inicio') renderPredefinicoesRapidas();
+    else if (document.activeElement === document.body) restaurarFoco(null, '#predefinicoes-titulo');
+  }
+}
+
 function cartaoObjetivo(id, rotulo, descricao) {
   const input = h('input', { type: 'radio', name: 'objetivo', value: id, checked: estado.objetivo === id });
   input.addEventListener('change', () => {
@@ -2049,6 +2633,7 @@ function renderInicio() {
   renderFicheiroEscolhido();
   renderContextoInicio();
   renderLateralInicio();
+  renderPredefinicoesRapidas();
   if (!estado.planosInicioCarregado) setTimeout(carregarPlanosInicio, 0);
   const selTipo = $('#tipo-peca');
   if (selTipo) selTipo.value = estado.tipoPeca;
@@ -2109,6 +2694,19 @@ async function reverResumo() {
     estado.plano.malhas_ui_nivel = '';
     estado.plano.malhas_ui_reorganizar = false;
     estado.plano.malhas_ui_pecas = {};
+    // v0.9.2 Fase 3: uma predefinição aplicada antes de o plano existir fica
+    // guardada em estado.preferencias e é semeada aqui, só nas opções que o
+    // plano declara disponíveis (fail-closed, sem inventar).
+    if (estado.preferencias) {
+      const avisosPref = aplicarPreferenciasAoPlano(estado.plano, estado.preferencias);
+      if (avisosPref.length) {
+        toast('A predefinição guardada tem opções que este ficheiro não permite; essas ficaram por aplicar.', 'aviso', 6000);
+      }
+      // Consumida uma vez: a partir daqui o plano visível é a fonte de verdade
+      // (alterações manuais nos checkboxes não são sobrepostas por uma
+      // predefinição antiga num novo «Rever resumo»).
+      estado.preferencias = null;
+    }
     estado.divisao = {
       carregando: false, erro: null, diagnostico: null, comparacao: null, comparando: false,
       planoDivisao: null, planeando: false, aplicando: false, validando: false, relatorio: null,
@@ -3030,6 +3628,7 @@ function rotuloOrigemAlteracao(origem) {
   if (o === 'calibracao_bobina' || o === 'calibracao_usuario') return 'Calibração aceite da bobina';
   if (o === 'ia_validada') return 'IA validada';
   if (o === 'correcao_opcional') return 'Correção opcional pedida';
+  if (o === 'otimizador_impressao') return 'Otimizador de parâmetros (opt-in)';
   return 'Perfil oficial';
 }
 
@@ -3450,6 +4049,75 @@ function blocoImpactoReorganizacao(impacto) {
   return sec;
 }
 
+/* v0.9.2 Fase 1: diagnóstico visual na pré-visualização 2D (estados, legenda e detalhe). */
+
+const ROTULOS_ESTADO_PREVIA = Object.freeze({
+  normal: 'Normal',
+  nao_manifold: 'Não manifold',
+  pintada: 'Pintada',
+  altura_diferente: 'Altura de camada diferente',
+  zona_torre: 'Torre de preparo',
+});
+const ORDEM_ESTADOS_PREVIA = ['normal', 'nao_manifold', 'pintada', 'altura_diferente', 'zona_torre'];
+const CLASSE_AMOSTRA_ESTADO = Object.freeze({
+  normal: 'reorg-amostra-normal',
+  nao_manifold: 'reorg-amostra-nao_manifold',
+  pintada: 'reorg-amostra-pintada',
+  altura_diferente: 'reorg-amostra-altura_diferente',
+  zona_torre: 'reorg-amostra-zona_torre',
+});
+const CLASSE_CHIP_ESTADO = Object.freeze({
+  normal: 'reorg-estado-normal',
+  nao_manifold: 'reorg-estado-nao_manifold',
+  pintada: 'reorg-estado-pintada',
+  altura_diferente: 'reorg-estado-altura_diferente',
+});
+let reorgSvgSequencia = 0;
+
+function traducaoPrevia(texto) {
+  const api = window.Preparar3MFIdioma;
+  return api && typeof api.traduzir === 'function' ? api.traduzir(String(texto)) : String(texto);
+}
+
+function estadosDaCaixaPrevia(caixa) {
+  const c = caixa && typeof caixa === 'object' ? caixa : {};
+  const estados = [];
+  const arestas = Number(c.arestas_nao_manifold);
+  if (c.nao_manifold === true || (Number.isFinite(arestas) && arestas > 0)) estados.push('nao_manifold');
+  if (c.pintada === true) estados.push('pintada');
+  if (c.altura_camada_diferente === true) estados.push('altura_diferente');
+  return estados.length ? estados : ['normal'];
+}
+
+function categoriasDaVistaPrevia(placas) {
+  const presentes = new Set();
+  for (const pl of Array.isArray(placas) ? placas : []) {
+    if (!pl || typeof pl !== 'object') continue;
+    if (pl.torre && typeof pl.torre === 'object') presentes.add('zona_torre');
+    for (const c of Array.isArray(pl.caixas) ? pl.caixas : []) {
+      for (const e of estadosDaCaixaPrevia(c)) presentes.add(e);
+    }
+  }
+  return ORDEM_ESTADOS_PREVIA.filter((k) => presentes.has(k));
+}
+
+function legendaEstadosPrevia(categorias) {
+  const lista = Array.isArray(categorias) ? categorias.filter((k) => ROTULOS_ESTADO_PREVIA[k]) : [];
+  if (!lista.length) return null;
+  const legenda = h('div', { class: 'reorg-previa-legenda reorg-previa-legenda-estados' },
+    h('span', { class: 'reorg-previa-legenda-rotulo' }, 'Estados das peças:'));
+  for (const k of lista) {
+    legenda.append(h('span', { class: `reorg-previa-estado-item reorg-previa-estado-${k}` },
+      h('span', { class: `reorg-legenda-amostra ${CLASSE_AMOSTRA_ESTADO[k] || ''}`, 'aria-hidden': 'true' }),
+      ROTULOS_ESTADO_PREVIA[k]));
+  }
+  return legenda;
+}
+
+function linhaDetalhePrevia(rotulo, ...valores) {
+  return [h('dt', {}, rotulo), h('dd', {}, ...valores)];
+}
+
 function desenharPlacaReorg(placa, mesa, margemMm) {
   const largura = Number(mesa && mesa.largura_mm) > 0 ? Number(mesa.largura_mm) : 250;
   const altura = Number(mesa && mesa.altura_mm) > 0 ? Number(mesa.altura_mm) : 250;
@@ -3457,9 +4125,26 @@ function desenharPlacaReorg(placa, mesa, margemMm) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${largura} ${altura}`);
   svg.setAttribute('class', 'reorg-previa-svg');
-  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('role', 'group');
+  svg.setAttribute('aria-label', traducaoPrevia('Pré-visualização 2D do tabuleiro'));
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.setAttribute('data-i18n-ignore', '');
+  // Padrão de hachura para peças não manifold (cor do tema, claro/escuro).
+  const seq = (reorgSvgSequencia += 1);
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const padraoErro = document.createElementNS(SVG_NS, 'pattern');
+  for (const [k, v] of Object.entries({
+    id: `reorg-padrao-erro-${seq}`, class: 'reorg-padrao reorg-padrao-erro',
+    width: '3', height: '3', patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)',
+  })) padraoErro.setAttribute(k, v);
+  const listra = document.createElementNS(SVG_NS, 'line');
+  for (const [k, v] of Object.entries({ x1: '0', y1: '0', x2: '0', y2: '3', class: 'reorg-padrao-linha' })) {
+    listra.setAttribute(k, v);
+  }
+  padraoErro.appendChild(listra);
+  defs.appendChild(padraoErro);
+  svg.appendChild(defs);
   const fundo = document.createElementNS(SVG_NS, 'rect');
   for (const [k, v] of Object.entries({ class: 'reorg-mesa', x: '0', y: '0', width: String(largura), height: String(altura) })) {
     fundo.setAttribute(k, v);
@@ -3493,9 +4178,50 @@ function desenharPlacaReorg(placa, mesa, margemMm) {
           zona.setAttribute(k, v);
         }
         svg.appendChild(zona);
+        if (tw >= 18 && th >= 8) {
+          const rotulo = document.createElementNS(SVG_NS, 'text');
+          for (const [k, v] of Object.entries({
+            class: 'reorg-torre-rotulo', x: String(tx + tw / 2), y: String(altura - (tyTopo + th / 2)),
+          })) rotulo.setAttribute(k, v);
+          rotulo.textContent = traducaoPrevia('Torre de preparo');
+          svg.appendChild(rotulo);
+        }
       }
     }
   }
+  const detalhe = h('div', { class: 'reorg-previa-detalhe', 'aria-live': 'polite' });
+  const mostrarDica = () => {
+    limpar(detalhe);
+    detalhe.append(h('p', { class: 'ajuda reorg-previa-detalhe-dica' },
+      'Passa o rato ou foca uma peça para ver os detalhes.'));
+  };
+  const mostrarDetalhe = (c, estados) => {
+    limpar(detalhe);
+    const id = String(c.objeto || '—');
+    const nome = String(c.nome || '').trim();
+    const cor = corSegura(c.cor);
+    const alturaMm = Number(c.altura_camada_mm);
+    const temAltura = c.altura_camada_mm !== null && c.altura_camada_mm !== undefined
+      && Number.isFinite(alturaMm) && alturaMm > 0;
+    const arestas = Math.max(0, Math.floor(Number(c.arestas_nao_manifold) || 0));
+    const linhas = [
+      ...linhaDetalhePrevia('Peça:', h('code', {}, id)),
+      ...linhaDetalhePrevia('Nome:', nome || '—'),
+      ...linhaDetalhePrevia('Cor:', cor ? corChip(cor) : h('span', { class: 'reorg-cor-neutra' }, '—'),
+        cor ? h('code', { class: 'reorg-previa-cor-hex' }, cor) : ''),
+      ...linhaDetalhePrevia('Altura de camada:', temAltura ? `${fmtNum(alturaMm, 3)} mm` : '—'),
+      ...linhaDetalhePrevia('Estado:', h('span', { class: 'reorg-previa-estados' },
+        ...estados.map((k) => h('span', { class: `reorg-estado-chip ${CLASSE_CHIP_ESTADO[k] || ''}` },
+          ROTULOS_ESTADO_PREVIA[k],
+          k === 'nao_manifold' && arestas > 0 ? h('span', { class: 'reorg-estado-conta' }, ` (${arestas})`) : null)))),
+    ];
+    if (estados.includes('nao_manifold')) {
+      linhas.push(...linhaDetalhePrevia('Arestas não manifold:', String(arestas)));
+    }
+    detalhe.append(h('p', { class: 'reorg-previa-detalhe-titulo' }, 'Detalhes da peça'),
+      h('dl', { class: 'reorg-previa-detalhe-lista' }, ...linhas));
+  };
+  mostrarDica();
   const caixas = Array.isArray(placa && placa.caixas) ? placa.caixas : [];
   for (const c of caixas) {
     if (!c || typeof c !== 'object') continue;
@@ -3508,16 +4234,72 @@ function desenharPlacaReorg(placa, mesa, margemMm) {
     const h = Math.max(0, Math.min(altura - yTopo, h0));
     if (w <= 0 || h <= 0) continue;
     const cor = corSegura(c.cor) || null;
+    const estados = estadosDaCaixaPrevia(c);
     const rect = document.createElementNS(SVG_NS, 'rect');
     rect.setAttribute('x', String(x));
     rect.setAttribute('y', String(altura - (yTopo + h)));
     rect.setAttribute('width', String(w));
     rect.setAttribute('height', String(h));
-    rect.setAttribute('class', cor ? 'reorg-caixa' : 'reorg-caixa reorg-caixa-neutra');
-    if (cor) rect.setAttribute('fill', cor);
+    const classes = ['reorg-caixa'];
+    if (!cor) classes.push('reorg-caixa-neutra');
+    if (estados.includes('nao_manifold')) classes.push('reorg-caixa-nao-manifold');
+    rect.setAttribute('class', classes.join(' '));
+    if (cor) rect.style.setProperty('fill', cor);
+    rect.setAttribute('tabindex', '0');
+    rect.setAttribute('role', 'img');
+    const alturaMm = Number(c.altura_camada_mm);
+    const temAltura = c.altura_camada_mm !== null && c.altura_camada_mm !== undefined
+      && Number.isFinite(alturaMm) && alturaMm > 0;
+    const id = String(c.objeto || '—');
+    const nome = String(c.nome || '').trim();
+    const estadosTexto = estados.map((k) => traducaoPrevia(ROTULOS_ESTADO_PREVIA[k])).join(', ');
+    const descricao = [
+      `${traducaoPrevia('Peça:')} ${id}`,
+      nome ? `${traducaoPrevia('Nome:')} ${nome}` : null,
+      `${traducaoPrevia('Cor:')} ${cor || '—'}`,
+      `${traducaoPrevia('Altura de camada:')} ${temAltura ? `${fmtNum(alturaMm, 3)} mm` : '—'}`,
+      `${traducaoPrevia('Estado:')} ${estadosTexto}`,
+    ].filter(Boolean).join(' · ');
+    rect.setAttribute('aria-label', descricao);
+    const tituloNativo = document.createElementNS(SVG_NS, 'title');
+    tituloNativo.textContent = descricao;
+    rect.appendChild(tituloNativo);
+    rect.addEventListener('pointerenter', () => mostrarDetalhe(c, estados));
+    rect.addEventListener('focus', () => mostrarDetalhe(c, estados));
+    rect.addEventListener('pointerleave', mostrarDica);
+    rect.addEventListener('blur', mostrarDica);
     svg.appendChild(rect);
+    if (estados.includes('nao_manifold')) {
+      const marca = document.createElementNS(SVG_NS, 'rect');
+      for (const [k, v] of Object.entries({
+        class: 'reorg-caixa-marca reorg-caixa-marca-nao-manifold',
+        x: String(x), y: String(altura - (yTopo + h)), width: String(w), height: String(h),
+      })) marca.setAttribute(k, v);
+      marca.setAttribute('fill', `url(#reorg-padrao-erro-${seq})`);
+      svg.appendChild(marca);
+    }
+    if (estados.includes('pintada')) {
+      const recuo = Math.min(w, h) * 0.12;
+      const contorno = document.createElementNS(SVG_NS, 'rect');
+      for (const [k, v] of Object.entries({
+        class: 'reorg-caixa-marca reorg-caixa-marca-pintada',
+        x: String(x + recuo), y: String(altura - (yTopo + h) + recuo),
+        width: String(Math.max(0, w - 2 * recuo)), height: String(Math.max(0, h - 2 * recuo)),
+      })) contorno.setAttribute(k, v);
+      svg.appendChild(contorno);
+    }
+    if (estados.includes('altura_diferente')) {
+      const lado = Math.max(3, Math.min(8, w * 0.22, h * 0.22));
+      const canto = document.createElementNS(SVG_NS, 'polygon');
+      const topo = altura - (yTopo + h);
+      for (const [k, v] of Object.entries({
+        class: 'reorg-caixa-marca reorg-caixa-marca-altura-diferente',
+        points: `${x + w - lado},${topo} ${x + w},${topo} ${x + w},${topo + lado}`,
+      })) canto.setAttribute(k, v);
+      svg.appendChild(canto);
+    }
   }
-  return svg;
+  return h('div', { class: 'reorg-previa-placa-visual' }, svg, detalhe);
 }
 
 function blocoPreviaReorganizacao(previa) {
@@ -3545,6 +4327,7 @@ function blocoPreviaReorganizacao(previa) {
   const btnDepois = h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button', 'aria-pressed': 'false' }, 'Depois (reorganizado por cor)');
   grupo.append(btnAntes, btnDepois);
   const palco = h('div', { class: 'reorg-previa-palco', 'aria-live': 'polite' });
+  const legendaEstados = h('div', { class: 'reorg-previa-legendas-estado' });
   const legenda = h('div', { class: 'reorg-previa-legenda' });
   const cores = (p.cores && typeof p.cores === 'object') ? p.cores : {};
   const chavesCores = Object.keys(cores);
@@ -3560,6 +4343,7 @@ function blocoPreviaReorganizacao(previa) {
   let atual = 'antes';
   const desenhar = () => {
     limpar(palco);
+    limpar(legendaEstados);
     const placas = vistas[atual];
     if (!placas.length) {
       palco.append(h('p', { class: 'ajuda reorg-previa-vazio' }, 'Ainda não há dados para mostrar.'));
@@ -3584,6 +4368,14 @@ function blocoPreviaReorganizacao(previa) {
     if (placas.length > mostrar.length) {
       palco.append(h('p', { class: 'ajuda reorg-previa-parcial' }, `Mostrados ${mostrar.length} de ${placas.length} tabuleiros.`));
     }
+    const calculadas = categoriasDaVistaPrevia(vistas.antes)
+      .concat(categoriasDaVistaPrevia(vistas.depois)
+        .filter((k) => !categoriasDaVistaPrevia(vistas.antes).includes(k)));
+    const categorias = Array.isArray(p.categorias) && p.categorias.length
+      ? p.categorias.filter((k) => ROTULOS_ESTADO_PREVIA[k])
+      : calculadas;
+    const legendaAtual = legendaEstadosPrevia(ORDEM_ESTADOS_PREVIA.filter((k) => categorias.includes(k)));
+    if (legendaAtual) legendaEstados.append(legendaAtual);
   };
   const escolher = (qual) => {
     atual = qual === 'depois' ? 'depois' : 'antes';
@@ -3599,9 +4391,15 @@ function blocoPreviaReorganizacao(previa) {
       'Esquema parcial: há demasiadas peças; só são mostradas as primeiras caixas.'));
   }
   sec.append(palco);
+  sec.append(legendaEstados);
   if (legenda.childNodes.length) sec.append(legenda);
   sec.append(h('p', { class: 'ajuda reorg-previa-nota' },
     'Esquema só para pré-visualizar: não altera o ficheiro original.'));
+  const aoMudarIdioma = () => {
+    if (sec.isConnected) desenhar();
+    else document.removeEventListener('preparar3mf:idioma', aoMudarIdioma);
+  };
+  document.addEventListener('preparar3mf:idioma', aoMudarIdioma);
   desenhar();
   return sec;
 }
@@ -3861,6 +4659,90 @@ function blocoGcodeEstrangeiro(plano) {
   return sec;
 }
 
+/* v0.9.2 Fase 2: otimizador de parâmetros de impressão (opt-in e transparente).
+   Só mostra o que o motor já calculou; não inventa parâmetros nem valores. */
+function valorOtimizador(v, unidade) {
+  if (v === null || v === undefined || v === '') return '—';
+  const u = unidade ? ` ${String(unidade)}` : '';
+  return `${String(v)}${u}`;
+}
+
+function blocoOtimizadorImpressao(plano) {
+  const o = plano && plano.otimizador;
+  if (!o || typeof o !== 'object') return null;
+  const pacotes = Array.isArray(o.pacotes) ? o.pacotes.filter((p) => p && typeof p === 'object') : [];
+  if (!pacotes.length) return null;
+  const aplicado = Boolean(plano.aplicado_em);
+  const aplicados = (plano.otimizador_aplicado && Array.isArray(plano.otimizador_aplicado.pacotes))
+    ? plano.otimizador_aplicado.pacotes : [];
+  if (!plano.otimizador_ui || typeof plano.otimizador_ui !== 'object') plano.otimizador_ui = {};
+  const sec = h('section', { class: 'bloco-revisao bloco-otimizador', id: 'revisao-otimizador',
+    'aria-labelledby': 'otimizador-titulo' },
+    h('h3', { id: 'otimizador-titulo' }, 'Otimizador de parâmetros de impressão'),
+    h('p', { class: 'ajuda' },
+      'Opcional e desligado por omissão: escolhe só os pacotes que queres aplicar à cópia nova. '
+      + 'O ficheiro original fica intacto e cada parâmetro alterado aparece na tabela abaixo, com o motivo.'));
+  if (o.materiais && o.materiais.length) {
+    sec.append(h('p', { class: 'ajuda' }, h('span', {}, 'Material detetado:'), ' ',
+      `${o.materiais.join(', ')}. `,
+      o.altura_camada_mm !== null && o.altura_camada_mm !== undefined
+        ? `Altura de camada: ${fmtNum(Number(o.altura_camada_mm), 3)} mm.` : 'Altura de camada não declarada.'));
+  } else {
+    sec.append(h('p', { class: 'ajuda' }, 'Material não detetado: as regras que dependem do material não são aplicadas.'));
+  }
+  if (o.familia_rotulo) sec.append(h('p', { class: 'ajuda' },
+    h('span', {}, 'Slicer de destino:'), ' ', `${String(o.familia_rotulo)}.`));
+  const lista = h('div', { class: 'otimizador-pacotes' });
+  for (const p of pacotes) {
+    const id = `otimizador-${String(p.id)}`;
+    const disp = Boolean(p.disponivel);
+    const marcado = Boolean(plano.otimizador_ui[p.id] || aplicados.includes(p.id));
+    const chk = h('input', { type: 'checkbox', id, checked: marcado, disabled: aplicado || !disp });
+    chk.addEventListener('change', () => { plano.otimizador_ui[p.id] = chk.checked; });
+    const bloco = h('div', { class: 'otimizador-pacote' },
+      h('label', { for: id, class: 'campo-check' }, chk, ' ', h('strong', {}, String(p.rotulo || p.id))),
+      h('p', { class: 'ajuda' }, String(p.descricao || '')));
+    if (!disp) {
+      bloco.append(h('p', { class: 'otimizador-indisponivel' },
+        h('span', {}, 'Não disponível:'), ' ', String(p.motivo || 'sem regra segura para este ficheiro.')));
+    }
+    if (p.aviso) bloco.append(h('p', { class: 'otimizador-aviso' }, String(p.aviso)));
+    lista.append(bloco);
+  }
+  sec.append(lista);
+  const alteracoes = Array.isArray(o.alteracoes) ? o.alteracoes.filter((a) => a && typeof a === 'object') : [];
+  if (alteracoes.length) {
+    const linhas = alteracoes.map((a) => h('tr', {},
+      h('td', {}, h('strong', { class: 'quebrado' }, String(a.rotulo || a.chave || '—')),
+        a.chave && a.rotulo !== a.chave ? h('div', { class: 'ajuda' }, String(a.chave)) : null),
+      h('td', { class: 'valor-atual quebrado' }, valorOtimizador(a.antes, a.unidade)),
+      h('td', { class: 'valor-proposto quebrado' }, valorOtimizador(a.depois, a.unidade)),
+      h('td', { class: 'motivo-cell quebrado' }, String(a.motivo || '—'))));
+    sec.append(h('h4', { class: 'otimizador-subtitulo' }, 'Antes → Depois'),
+      h('div', { class: 'tabela-rolagem curta', tabindex: '0', role: 'region',
+        'aria-label': 'Parâmetros que o otimizador vai mudar' },
+        h('table', { class: 'tabela' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Parâmetro'), h('th', {}, 'Antes'), h('th', {}, 'Depois'), h('th', {}, 'Motivo'))),
+          h('tbody', {}, linhas))));
+  } else {
+    sec.append(h('p', { class: 'nota' }, 'Sem alterações propostas pelo otimizador para este ficheiro.'));
+  }
+  const ignoradas = Array.isArray(o.ignoradas) ? o.ignoradas.filter((x) => x && typeof x === 'object') : [];
+  if (ignoradas.length) {
+    const itens = ignoradas.map((x) => h('li', {},
+      x.rotulo ? h('strong', {}, String(x.rotulo)) : null,
+      x.chave ? h('code', { class: 'ajuda' }, String(x.chave)) : null,
+      ' — ', String(x.motivo || '')));
+    sec.append(h('details', { class: 'otimizador-ignoradas' },
+      h('summary', {}, h('span', {}, 'Regras ignoradas:'), ' ', h('span', {}, String(ignoradas.length))),
+      h('ul', { class: 'lista-simples' }, itens)));
+  }
+  if (aplicado && aplicados.length) {
+    sec.append(h('p', { class: 'ajuda' }, h('span', {}, 'Aplicado na cópia nova:'), ' ', `${aplicados.join(', ')}.`));
+  }
+  return sec;
+}
+
 /* Agrupamento visual dos avisos da revisão (0.9.0).
    - alertas críticos/bloqueantes ficam sempre em destaque no topo;
    - avisos secundários/informativos (cor ΔE00, limites de triângulos, etc.)
@@ -3995,6 +4877,8 @@ function renderRevisao() {
   if (blocoMalhas) wrapp.append(blocoMalhas);
   const blocoGcode = blocoGcodeEstrangeiro(plano);
   if (blocoGcode) wrapp.append(blocoGcode);
+  const blocoOtimizador = blocoOtimizadorImpressao(plano);
+  if (blocoOtimizador) wrapp.append(blocoOtimizador);
   wrapp.append(blocoGlossario(plano));
 
   if (blocos.length) {
@@ -4040,15 +4924,21 @@ function renderRevisao() {
   wrapp.append(blocoSuportesDivisao(plano));
 
   const nota = aplicado
-    ? 'Este plano já criou um ficheiro novo. Vou validar esse mesmo ficheiro antes de abrir; o original continua intacto. Nunca imprimo.'
-    : 'Ao confirmar, crio um ficheiro novo; o original fica intacto. Valido o mesmo ficheiro antes de abrir. Nunca imprimo.';
+    ? (abrirNoSlicerAtivo()
+      ? 'Este plano já criou um ficheiro novo. Vou validar esse mesmo ficheiro antes de abrir; o original continua intacto. Nunca imprimo.'
+      : 'Este plano já criou um ficheiro novo. Vou validar esse mesmo ficheiro sem abrir o slicer; a abertura automática está desligada. O original continua intacto. Nunca imprimo.')
+    : (abrirNoSlicerAtivo()
+      ? 'Ao confirmar, crio um ficheiro novo; o original fica intacto. Valido o mesmo ficheiro antes de abrir. Nunca imprimo.'
+      : 'Ao confirmar, crio um ficheiro novo; o original fica intacto. Valido o mesmo ficheiro sem abrir o slicer; a abertura automática está desligada. Nunca imprimo.');
   const btnCancelar = h('button', { class: 'btn btn-secundario', type: 'button' }, 'Cancelar');
   btnCancelar.addEventListener('click', cancelarRevisao);
   const btnConfirmar = h('button', {
     class: 'btn btn-primario btn-grande', type: 'button', id: 'btn-confirmar-revisao',
     disabled: !podeConfirmar,
     title: podeConfirmar ? '' : 'Resolve os bloqueios assinalados antes de continuares.',
-  }, aplicado ? 'Validar e abrir no slicer' : 'Confirmar e abrir no slicer');
+  }, aplicado
+    ? (abrirNoSlicerAtivo() ? 'Validar e abrir no slicer' : 'Validar o ficheiro')
+    : (abrirNoSlicerAtivo() ? 'Confirmar e abrir no slicer' : 'Confirmar e validar'));
   btnConfirmar.addEventListener('click', confirmarRevisao);
   wrapp.append(h('div', { class: 'revisao-fim' },
     h('p', { class: 'nota-confirmacao' }, nota),
@@ -4139,7 +5029,8 @@ function fecharProgresso() {
 
 /* ---------- Aplicar / validar / abrir ---------- */
 
-async function executarValidacaoEAbertura(plano) {
+async function executarValidacaoEAbertura(plano, opcoes = {}) {
+  const abrirAutomatico = opcoes.abrirAutomatico !== false;
   let dadosV;
   try {
     dadosV = await api('POST', '/api/validar', { plano_id: plano.plano_id });
@@ -4155,6 +5046,10 @@ async function executarValidacaoEAbertura(plano) {
     return { tipo: 'invalido', plano: planoV, validacao: validacao || null };
   }
   marcarProgresso('validar', 'ok');
+  if (!abrirAutomatico) {
+    marcarProgresso('abrir', 'pendente');
+    return { tipo: 'validado', plano: planoV, validacao };
+  }
   marcarProgresso('abrir', 'ativo');
   try {
     const dadosA = await api('POST', '/api/abrir', { plano_id: plano.plano_id });
@@ -4233,6 +5128,15 @@ function tratarResultadoFluxo(resultado) {
     renderResultado();
     mostrarTela('resultado');
     toast('slicer aberto com o ficheiro validado. Nada foi impresso.');
+    return;
+  }
+  if (resultado.tipo === 'validado') {
+    estado.plano = resultado.plano || estado.plano;
+    estado.abertoAgora = false;
+    estado.erroValidacaoMensagem = null;
+    renderResultado();
+    mostrarTela('resultado');
+    toast('Ficheiro validado. A abertura automática está desligada; usa «Abrir no slicer» para o abrires.', 'ok', 6000);
     return;
   }
   if (resultado.tipo === 'invalido') {
@@ -4339,6 +5243,13 @@ async function confirmarEAbrir() {
     if (reorgInfo.ok && Number(reorgInfo.total_tabuleiros || 0) >= 2 && plano.malhas_ui_reorganizar) {
       payloadAplicar.reorganizar = true;
     }
+    // v0.9.2 Fase 2: otimizador opt-in — só os pacotes escolhidos e disponíveis.
+    const otimInfo = plano.otimizador || {};
+    const otimPacotes = Array.isArray(otimInfo.pacotes) ? otimInfo.pacotes : [];
+    const escolhidosOtim = otimPacotes
+      .filter((p) => p && p.disponivel && plano.otimizador_ui && plano.otimizador_ui[p.id])
+      .map((p) => String(p.id));
+    if (escolhidosOtim.length) payloadAplicar.otimizador = { pacotes: escolhidosOtim };
     dados = await api('POST', '/api/aplicar', payloadAplicar);
   } catch (e) {
     marcarProgresso('ficheiro', 'erro');
@@ -4367,7 +5278,7 @@ async function confirmarEAbrir() {
   marcarProgresso('ficheiro', 'ok');
   marcarProgresso('validar', 'ativo');
   try {
-    const resultado = await executarValidacaoEAbertura(novoPlano);
+    const resultado = await executarValidacaoEAbertura(novoPlano, { abrirAutomatico: abrirNoSlicerAtivo() });
     tratarResultadoFluxo(resultado);
   } catch (e) {
     estado.fluxoAtivo = false;
@@ -4389,7 +5300,7 @@ async function validarResultado() {
   estado.erroValidacaoMensagem = null;
   abrirProgresso({ aplicar: false });
   try {
-    const resultado = await executarValidacaoEAbertura(plano);
+    const resultado = await executarValidacaoEAbertura(plano, { abrirAutomatico: abrirNoSlicerAtivo() });
     tratarResultadoFluxo(resultado);
   } catch (e) {
     estado.fluxoAtivo = false;
@@ -4591,7 +5502,9 @@ function renderResultado() {
       wrapp.append(h('div', { class: 'estado-abertura aviso', role: 'status' },
         h('span', { class: 'estado-ponto', 'aria-hidden': 'true' }, '!'),
         h('div', {}, h('strong', {}, 'slicer ainda não aberto'),
-          h('p', {}, 'O ficheiro está validado, mas o slicer não abriu automaticamente. Usa o botão «Abrir no slicer» ou confirma o caminho em Avançado > Máquina.'))));
+          h('p', {}, abrirNoSlicerAtivo()
+            ? 'O ficheiro está validado, mas o slicer não abriu automaticamente. Usa o botão «Abrir no slicer» ou confirma o caminho em Avançado > Máquina.'
+            : 'O ficheiro está validado e a abertura automática está desligada. Usa o botão «Abrir no slicer» quando quiseres abri-lo.'))));
     }
 
     const fat = validacao.fatiamento || {};
@@ -7993,7 +8906,7 @@ function renderPainelDados(painel) {
         resultadoAtualizacao.textContent = `Há uma versão nova: PrintPilot ${info.mais_recente}. ${info.resumo || ''}`;
         mostrarBarraAtualizacao(info);
       } else {
-        resultadoAtualizacao.textContent = `Já tens a versão mais recente (${info.versao_atual || '0.9.1'}).`;
+        resultadoAtualizacao.textContent = `Já tens a versão mais recente (${info.versao_atual || '0.9.2'}).`;
       }
     } catch (e) {
       resultadoAtualizacao.textContent = 'Não foi possível verificar atualizações agora. Tenta novamente mais tarde.';
@@ -8019,7 +8932,7 @@ function renderPainelDados(painel) {
     try {
       const r = await api('POST', '/api/diagnostico/exportar', {}, undefined, { timeoutMs: 60000 });
       if (r && r.ok) {
-        resultadoDiag.textContent = `${r.mensagem || 'Diagnóstico exportado.'} Ficheiro: ${r.ficheiro || ''}`;
+        resultadoDiag.textContent = `${r.mensagem || 'Diagnóstico exportado.'} Pasta interna do PrintPilot (nunca Downloads). Ficheiro: ${r.ficheiro || ''}`;
         if (r.pasta) {
           const btnAbrir = h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button' }, 'Abrir pasta');
           btnAbrir.addEventListener('click', async () => {
@@ -8039,7 +8952,7 @@ function renderPainelDados(painel) {
   });
   painel.append(h('section', { class: 'dados-secao dados-diagnostico' },
     h('h4', {}, 'Diagnóstico para suporte'),
-    h('p', { class: 'aba-ajuda' }, 'Gera um único ficheiro de texto pronto a enviar para reportar um bug. Antes de gravar, remove tokens e chaves e substitui o nome de utilizador por <utilizador> nos caminhos; nunca inclui ficheiros 3MF, modelos nem dados pessoais.'),
+    h('p', { class: 'aba-ajuda' }, 'Gera um único ficheiro de texto pronto a enviar para reportar um bug. O relatório é guardado apenas na pasta interna do PrintPilot (dados/diagnosticos), nunca em Downloads. Antes de gravar, remove tokens e chaves e substitui o nome de utilizador por <utilizador> nos caminhos; nunca inclui ficheiros 3MF, modelos nem dados pessoais.'),
     h('div', { class: 'operacao-linha' }, btnDiag, resultadoDiag)));
 
   /* Exportar/importar definições (v0.9.1 Fase 2): um único JSON portátil,
@@ -9381,6 +10294,723 @@ function blocoSuportesDivisao(plano) {
     sec.append(blocoCorteDivisao(d.diagnostico, tid));
   }
   return sec;
+}
+
+/* ---------- v0.9.2 Fase 4: preparação em lote simples ---------- */
+
+const LOTE_MAXIMO = 20;
+const LOTE_PACOTES = { suportes: 'Suportes', enchimento: 'Enchimento', multicor: 'Multicor' };
+const LOTE_ESTADOS = {
+  pendente: 'Pendente', a_processar: 'A processar…', concluido: 'Concluído',
+  requer_decisao: 'Requer decisão', erro_controlado: 'Erro controlado', cancelado: 'Cancelado',
+};
+const LOTE_CLASSES_ESTADO = {
+  concluido: 'lote-cartao-concluido', requer_decisao: 'lote-cartao-requer_decisao',
+  erro_controlado: 'lote-cartao-erro_controlado',
+};
+const LOTE_RESUMOS = {
+  'preparado-validado': '3MF novo preparado, validado e fatiado; o original ficou intacto.',
+  'preparado-sem-slicer': '3MF novo preparado e validado estruturalmente; o slicer não está instalado, por isso não houve fatiamento de teste.',
+  'preparado-fatiamento-prevenido': '3MF novo preparado e validado estruturalmente; o fatiamento de teste foi evitado por segurança.',
+  'preparado-fatiamento-falhou': '3MF novo preparado e validado estruturalmente; o fatiamento de teste não passou.',
+  'requer_decisao': 'O plano e o diagnóstico ficaram guardados; este item espera uma decisão sobre a reparação.',
+  'plano-bloqueado': 'O plano para este item tem bloqueios; nada foi aplicado.',
+  'cancelado': 'Cancelado antes de ser processado.',
+  'interrompido': 'A execução anterior foi interrompida; revê este item antes de tentar de novo.',
+  'validacao-nao-concluida': 'O 3MF novo foi criado, mas a validação não foi concluída; nada foi aberto no slicer.',
+  'validacao-estrutural-falhou': 'O 3MF novo foi criado, mas a validação estrutural falhou; não pode ser aberto.',
+  'erro': 'Não foi possível preparar este item; os restantes não foram afetados.',
+  'pendente': 'Ainda não foi processado.',
+  'a_processar': 'A processar…',
+};
+
+function loteOtimizadorInicial() {
+  const o = {};
+  for (const id of Object.keys(LOTE_PACOTES)) o[id] = false;
+  return o;
+}
+
+function lotePredefinicaoSelecionada() {
+  const lista = Array.isArray(estado.predefinicoes) ? estado.predefinicoes : [];
+  const valor = String(estado.lote.configuracao || '');
+  const id = valor.startsWith('predefinicao:') ? valor.slice('predefinicao:'.length) : '';
+  return lista.find((p) => p && String(p.id) === id) || null;
+}
+
+function lotePreferenciasDoPreset(pr) {
+  if (!pr || typeof pr !== 'object') return { reparacao: { reparar: false, pecas: [] }, reorganizacao: { reorganizar: false }, otimizador: loteOtimizadorInicial(), abrir_no_slicer: true };
+  const rep = pr.reparacao && typeof pr.reparacao === 'object' ? pr.reparacao : {};
+  const reorg = pr.reorganizacao && typeof pr.reorganizacao === 'object' ? pr.reorganizacao : {};
+  return {
+    reparacao: { reparar: rep.reparar === true, pecas: Array.isArray(rep.pecas) ? rep.pecas.map(String) : [] },
+    reorganizacao: { reorganizar: reorg.reorganizar === true },
+    otimizador: {
+      suportes: Boolean(pr.otimizador && pr.otimizador.suportes === true),
+      enchimento: Boolean(pr.otimizador && pr.otimizador.enchimento === true),
+      multicor: Boolean(pr.otimizador && pr.otimizador.multicor === true),
+    },
+    abrir_no_slicer: pr.abrir_no_slicer !== false,
+  };
+}
+
+function loteConfiguracaoEscolhida() {
+  const sel = String(estado.lote.configuracao || 'ativa');
+  if (sel.startsWith('predefinicao:')) {
+    const pr = lotePredefinicaoSelecionada();
+    if (!pr) return null;
+    const o = estado.lote.otimizador || loteOtimizadorInicial();
+    return {
+      predefinicao_id: String(pr.id),
+      otimizador: { suportes: Boolean(o.suportes), enchimento: Boolean(o.enchimento), multicor: Boolean(o.multicor) },
+    };
+  }
+  const base = predefinicaoConfigAtual();
+  return {
+    configuracao: {
+      ...base,
+      otimizador: {
+        suportes: Boolean(estado.lote.otimizador && estado.lote.otimizador.suportes),
+        enchimento: Boolean(estado.lote.otimizador && estado.lote.otimizador.enchimento),
+        multicor: Boolean(estado.lote.otimizador && estado.lote.otimizador.multicor),
+      },
+    },
+    otimizador: {
+      suportes: Boolean(estado.lote.otimizador && estado.lote.otimizador.suportes),
+      enchimento: Boolean(estado.lote.otimizador && estado.lote.otimizador.enchimento),
+      multicor: Boolean(estado.lote.otimizador && estado.lote.otimizador.multicor),
+    },
+  };
+}
+
+function loteAdicionarFicheiros(lista) {
+  const ficheiros = Array.from(lista || []);
+  if (!ficheiros.length) return;
+  let ignorados = 0;
+  let cheios = 0;
+  for (const f of ficheiros) {
+    const nome = String((f && f.name) || '');
+    if (!/\.3mf$/i.test(nome)) { ignorados += 1; continue; }
+    if (estado.lote.ficheiros.length >= LOTE_MAXIMO) { cheios += 1; continue; }
+    const repetido = estado.lote.ficheiros.some((x) => x && x.name === f.name && x.size === f.size && x.lastModified === f.lastModified);
+    if (repetido) continue;
+    estado.lote.ficheiros.push(f);
+  }
+  if (ignorados || cheios) {
+    toast(ignorados && cheios
+      ? 'Só foram adicionados ficheiros .3mf, até 20 no total.'
+      : (ignorados ? 'Só foram adicionados ficheiros .3mf.' : 'Só foram adicionados ficheiros .3mf, até 20 no total.'), 'aviso', 6000);
+  }
+  estado.lote.erro = null;
+  renderLote();
+}
+
+function loteRemoverFicheiro(indice) {
+  if (estado.lote.aEnviar || estado.lote.aExecutar) return;
+  if (Number.isInteger(indice) && indice >= 0 && indice < estado.lote.ficheiros.length) {
+    estado.lote.ficheiros.splice(indice, 1);
+    renderLote();
+  }
+}
+
+function loteAtivarDestaque(el, ligado) {
+  if (!el) return;
+  el.classList.toggle('arrastar', Boolean(ligado));
+}
+
+function loteLimparMensagem() {
+  estado.lote.erro = null;
+  estado.lote.mensagem = null;
+}
+
+async function loteCarregarGuardados() {
+  if (estado.lote.lotesCarregando) return;
+  estado.lote.lotesCarregando = true;
+  estado.lote.lotesErro = null;
+  renderLote();
+  try {
+    const r = await api('GET', '/api/lotes');
+    estado.lote.lotes = Array.isArray(r && r.lotes) ? r.lotes.filter((l) => l && l.lote_id) : [];
+  } catch (e) {
+    estado.lote.lotesErro = limparMensagem(e && e.message) || 'Não consegui carregar o lote.';
+  } finally {
+    estado.lote.lotesCarregando = false;
+    renderLote();
+  }
+}
+
+function loteAbrirGuardado(loteId) {
+  if (estado.lote.aExecutar || estado.lote.aEnviar) return;
+  const l = (estado.lote.lotes || []).find((x) => x && x.lote_id === loteId);
+  if (!l) return;
+  estado.lote.loteAtual = l;
+  estado.lote.aberto = true;
+  estado.lote.mensagem = null;
+  estado.lote.erro = null;
+  renderLote();
+  const raiz = $('#lote-conteudo');
+  const foco = raiz && raiz.querySelector('#lote-resultado');
+  if (foco && foco.focus) {
+    try { foco.focus({ preventScroll: true }); } catch (e) { /* opcional */ }
+  }
+}
+
+async function loteEnviarEIniciar() {
+  if (estado.lote.aEnviar || estado.lote.aExecutar) return;
+  if (!estado.lote.ficheiros.length) {
+    estado.lote.erro = 'Indica pelo menos um ficheiro .3mf para preparar em lote.';
+    renderLote();
+    return;
+  }
+  const escolha = loteConfiguracaoEscolhida();
+  if (!escolha) {
+    estado.lote.erro = 'Escolhe uma predefinição rápida para este lote.';
+    renderLote();
+    return;
+  }
+  estado.lote.aEnviar = true;
+  estado.lote.erro = null;
+  estado.lote.mensagem = null;
+  estado.lote.loteAtual = null;
+  renderLote();
+  const ids = [];
+  try {
+    for (let i = 0; i < estado.lote.ficheiros.length; i += 1) {
+      estado.lote.mensagem = `A enviar o ficheiro ${i + 1} de ${estado.lote.ficheiros.length}…`;
+      renderLote();
+      const f = estado.lote.ficheiros[i];
+      const d = await api('POST', `/api/carregar?nome=${encodeURIComponent(f.name)}`, undefined, f);
+      const t = d && d.trabalho;
+      if (!t || !t.trabalho_id) {
+        throw Object.assign(new Error('O programa não devolveu os dados de um ficheiro enviado.'), { codigo: 'resposta-invalida' });
+      }
+      ids.push(String(t.trabalho_id));
+    }
+    estado.lote.mensagem = 'A criar o lote…';
+    renderLote();
+    const r = await api('POST', '/api/lotes/criar', { trabalho_ids: ids, ...escolha });
+    const lote = r && r.lote;
+    if (!lote || !lote.lote_id) {
+      throw Object.assign(new Error('O programa não devolveu o lote criado.'), { codigo: 'resposta-invalida' });
+    }
+    estado.lote.loteAtual = lote;
+    estado.lote.aberto = true;
+    estado.lote.ficheiros = [];
+    estado.lote.mensagem = null;
+    estado.lote.aEnviar = false;
+    estado.lote.aExecutar = true;
+    renderLote();
+    const ex = await api('POST', '/api/lotes/executar', { lote_id: lote.lote_id });
+    estado.lote.loteAtual = (ex && ex.lote) || lote;
+    const estadoFinal = String((estado.lote.loteAtual && estado.lote.loteAtual.estado) || '');
+    if (estadoFinal === 'cancelado') {
+      estado.lote.mensagem = 'Lote cancelado.';
+      toast('Lote cancelado.', 'ok', 6000);
+    } else {
+      estado.lote.mensagem = 'Lote concluído.';
+      toast('Lote concluído.', 'ok', 6000);
+    }
+  } catch (e) {
+    estado.lote.erro = limparMensagem(e && e.message) || 'Não consegui preparar o lote.';
+    estado.lote.mensagem = null;
+    if (estado.lote.loteAtual && estado.lote.loteAtual.lote_id) {
+      try {
+        const r = await api('GET', `/api/lotes/${encodeURIComponent(estado.lote.loteAtual.lote_id)}`);
+        if (r && r.lote) estado.lote.loteAtual = r.lote;
+      } catch (e2) { /* mantém o último retrato conhecido */ }
+    }
+  } finally {
+    estado.lote.aEnviar = false;
+    estado.lote.aExecutar = false;
+    if (estado.tela === 'lote') renderLote();
+  }
+}
+
+async function loteContinuarSemReparar(loteId, itemId) {
+  if (estado.lote.aExecutar || estado.lote.aRetomar) return;
+  estado.lote.aRetomar = { loteId, itemId };
+  estado.lote.erro = null;
+  estado.lote.mensagem = 'A retomar sem reparar a malha…';
+  renderLote();
+  try {
+    const r = await api('POST', `/api/lotes/${encodeURIComponent(loteId)}/continuar-sem-reparar`, { item_id: itemId });
+    if (r && r.lote) {
+      estado.lote.loteAtual = r.lote;
+      estado.lote.lotes = (estado.lote.lotes || []).map((l) => (l && l.lote_id === r.lote.lote_id ? r.lote : l));
+    }
+    estado.lote.mensagem = 'A malha original das peças em causa ficou intacta; o ficheiro novo foi criado a partir do mesmo plano.';
+  } catch (e) {
+    estado.lote.erro = limparMensagem(e && e.message) || 'Não consegui retomar este item.';
+    estado.lote.mensagem = null;
+    if (loteId) {
+      try {
+        const r = await api('GET', `/api/lotes/${encodeURIComponent(loteId)}`);
+        if (r && r.lote) estado.lote.loteAtual = r.lote;
+      } catch (e2) { /* mantém o último retrato conhecido */ }
+    }
+  } finally {
+    estado.lote.aRetomar = null;
+    if (estado.tela === 'lote') renderLote();
+  }
+}
+
+async function loteAbrirNoSlicer(loteId, planoId) {
+  if (estado.lote.aExecutar) return;
+  estado.lote.erro = null;
+  estado.lote.mensagem = 'A abrir no slicer…';
+  renderLote();
+  try {
+    await api('POST', '/api/abrir', { plano_id: planoId });
+    toast('Ficheiro aberto no slicer.', 'ok', 6000);
+    estado.lote.mensagem = null;
+    // O plano guardou aberto_em; o resultado do lote não precisa de mudar de estado.
+  } catch (e) {
+    estado.lote.erro = limparMensagem(e && e.message) || 'Não consegui abrir o ficheiro no slicer.';
+    estado.lote.mensagem = null;
+  } finally {
+    if (estado.tela === 'lote') renderLote();
+  }
+}
+
+async function loteCancelar(loteId) {
+  if (estado.lote.aCancelar || estado.lote.aEnviar) return;
+  const ok = await pedirConfirmacao({
+    titulo: 'Cancelar este lote?',
+    mensagem: 'Os itens ainda pendentes ficam cancelados. Os itens já preparados e os ficheiros originais não são alterados.',
+    confirmar: 'Cancelar lote',
+    cancelar: 'Manter lote',
+    perigo: true,
+  });
+  if (!ok) return;
+  estado.lote.aCancelar = true;
+  estado.lote.erro = null;
+  renderLote();
+  try {
+    const r = await api('POST', `/api/lotes/${encodeURIComponent(loteId)}/cancelar`, {});
+    if (r && r.lote) estado.lote.loteAtual = r.lote;
+    estado.lote.lotes = (estado.lote.lotes || []).map((l) => (l && l.lote_id === (r.lote && r.lote.lote_id) ? r.lote : l));
+    toast('Lote cancelado.', 'ok');
+  } catch (e) {
+    estado.lote.erro = limparMensagem(e && e.message) || 'Não consegui cancelar o lote.';
+  } finally {
+    estado.lote.aCancelar = false;
+    if (estado.tela === 'lote') renderLote();
+  }
+}
+
+async function loteLimparRegisto(loteId) {
+  if (estado.lote.aLimpar || estado.lote.aExecutar) return;
+  const ok = await pedirConfirmacao({
+    titulo: 'Limpar o registo deste lote?',
+    mensagem: 'O registo do lote é removido. Os ficheiros preparados, os planos e os originais ficam no disco e não são alterados.',
+    confirmar: 'Limpar registo do lote',
+    cancelar: 'Manter registo',
+    perigo: true,
+  });
+  if (!ok) return;
+  estado.lote.aLimpar = true;
+  estado.lote.erro = null;
+  renderLote();
+  try {
+    await api('POST', `/api/lotes/${encodeURIComponent(loteId)}/limpar`, {});
+    estado.lote.lotes = (estado.lote.lotes || []).filter((l) => l && l.lote_id !== loteId);
+    if (estado.lote.loteAtual && estado.lote.loteAtual.lote_id === loteId) estado.lote.loteAtual = null;
+    toast('Registo do lote removido.', 'ok');
+  } catch (e) {
+    estado.lote.erro = limparMensagem(e && e.message) || 'Não consegui limpar o registo do lote.';
+  } finally {
+    estado.lote.aLimpar = false;
+    if (estado.tela === 'lote') renderLote();
+  }
+}
+
+function loteBlocoEscolhaFicheiros() {
+  const l = estado.lote;
+  const ocupado = l.aEnviar || l.aExecutar;
+  const sec = h('section', { class: 'lote-cartao', 'aria-labelledby': 'lote-ficheiros-titulo' },
+    h('h3', { id: 'lote-ficheiros-titulo' }, 'Ficheiros .3mf para o lote'),
+    h('p', { class: 'ajuda' }, 'O lote só aceita ficheiros .3mf (máximo 20). Os ficheiros originais não são alterados.'),
+    h('button', { type: 'button', class: 'lote-zona-ficheiro', id: 'lote-zona-ficheiro', disabled: ocupado, 'aria-describedby': 'lote-zona-ajuda' },
+      h('span', { class: 'lote-zona-icone', 'aria-hidden': 'true' }, '＋'),
+      h('span', { class: 'lote-zona-forte' }, 'Larga aqui um ou mais ficheiros .3mf'),
+      h('span', { class: 'lote-zona-fraca' }, 'ou clica para escolher no computador')),
+    h('label', { for: 'lote-ficheiro', class: 'sr-only' }, 'Escolher ficheiros .3mf para o lote'),
+    h('input', { type: 'file', id: 'lote-ficheiro', class: 'sr-only', accept: '.3mf', multiple: true, tabindex: '-1', disabled: ocupado }),
+    h('p', { id: 'lote-zona-ajuda', class: 'ajuda' }, 'Nenhum slicer foi aberto automaticamente. Cada abertura é feita individualmente pelo botão «Abrir no slicer».'));
+  const lista = h('div', { class: 'lote-ficheiros', id: 'lote-ficheiros', 'aria-live': 'polite' });
+  if (!l.ficheiros.length) {
+    lista.append(h('p', { class: 'ajuda' }, 'Nenhum ficheiro escolhido.'));
+  } else {
+    lista.append(h('p', { class: 'lote-contagem' }, 'Ficheiros escolhidos: ' + String(l.ficheiros.length)));
+    l.ficheiros.forEach((f, i) => {
+      const btn = h('button', { type: 'button', class: 'btn btn-fantasma btn-pequeno', 'aria-label': 'Remover ' + String(f.name), disabled: ocupado }, 'Remover');
+      btn.addEventListener('click', () => loteRemoverFicheiro(i));
+      lista.append(h('div', { class: 'lote-ficheiro' },
+        h('span', { class: 'lote-ficheiro-nome', 'data-i18n-ignore': '1' }, String(f.name)),
+        h('span', { class: 'lote-ficheiro-tamanho' }, f.size !== undefined ? `${fmtNum(Number(f.size) / (1024 * 1024), 2)} MB` : ''),
+        btn));
+    });
+  }
+  sec.append(lista);
+  const zona = sec.querySelector('#lote-zona-ficheiro');
+  const input = sec.querySelector('#lote-ficheiro');
+  if (zona && input) {
+    zona.addEventListener('click', () => { if (!zona.disabled) input.click(); });
+    input.addEventListener('change', () => {
+      const fs = input.files;
+      input.value = '';
+      if (fs && fs.length) loteAdicionarFicheiros(fs);
+    });
+    for (const evt of ['dragenter', 'dragover']) {
+      zona.addEventListener(evt, (ev) => {
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+        loteAtivarDestaque(zona, true);
+      });
+    }
+    zona.addEventListener('dragleave', (ev) => {
+      if (ev.relatedTarget && zona.contains(ev.relatedTarget)) return;
+      loteAtivarDestaque(zona, false);
+    });
+    zona.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      loteAtivarDestaque(zona, false);
+      const fs = ev.dataTransfer && ev.dataTransfer.files;
+      if (fs && fs.length) loteAdicionarFicheiros(fs);
+    });
+  }
+  return sec;
+}
+
+function loteBlocoConfiguracao() {
+  const l = estado.lote;
+  const ocupado = l.aEnviar || l.aExecutar;
+  const lista = Array.isArray(estado.predefinicoes) ? estado.predefinicoes : [];
+  const sel = h('select', { id: 'lote-configuracao', disabled: ocupado });
+  sel.append(h('option', { value: 'ativa' }, 'Configuração ativa'));
+  if (lista.length) {
+    const g = h('optgroup', { label: 'Predefinição rápida' });
+    for (const pr of lista) {
+      if (!pr || !pr.id) continue;
+      g.append(h('option', { value: `predefinicao:${String(pr.id)}` }, String(pr.nome || '')));
+    }
+    sel.append(g);
+  } else {
+    sel.append(h('option', { value: 'predefinicao:', disabled: true }, 'Predefinição rápida (nenhuma guardada)'));
+  }
+  const valor = String(l.configuracao || 'ativa');
+  const existe = valor === 'ativa' || lista.some((p) => p && p.id && `predefinicao:${p.id}` === valor);
+  sel.value = existe ? valor : 'ativa';
+  if (!existe) estado.lote.configuracao = 'ativa';
+  sel.addEventListener('change', () => {
+    estado.lote.configuracao = sel.value;
+    const pr = sel.value.startsWith('predefinicao:') ? (estado.predefinicoes || []).find((p) => p && p.id === sel.value.slice('predefinicao:'.length)) : null;
+    if (pr) estado.lote.otimizador = lotePreferenciasDoPreset(pr).otimizador;
+    else estado.lote.otimizador = loteOtimizadorInicial();
+    renderLote();
+  });
+  const sec = h('section', { class: 'lote-cartao', 'aria-labelledby': 'lote-config-titulo' },
+    h('h3', { id: 'lote-config-titulo' }, 'Configuração a usar neste lote'),
+    h('p', { class: 'ajuda' }, 'Abre a configuração no momento em que iniciares o lote; a configuração global não é alterada.'),
+    h('div', { class: 'campo' }, h('label', { for: 'lote-configuracao' }, 'Configuração do lote'), sel));
+  const pr = lotePredefinicaoSelecionada();
+  if (valor.startsWith('predefinicao:') && pr) {
+    const prefs = lotePreferenciasDoPreset(pr);
+    const partes = [prefs.abrir_no_slicer ? 'Abertura manual no slicer (o lote nunca abre sozinho)' : 'Sem abertura automática'];
+    if (prefs.reorganizacao.reorganizar) partes.push('Reorganizar tabuleiros');
+    if (prefs.reparacao.reparar) partes.push('Reparar a malha');
+    if (prefs.reparacao.pecas.length) partes.push('Reparação seletiva');
+    sec.append(h('p', { class: 'nota' }, String(pr.nome || '') + ' · ' + partes.join(' · ')));
+  }
+  const otim = h('fieldset', { class: 'lote-otimizador' },
+    h('legend', {}, 'Otimizador de parâmetros de impressão (opcional)'),
+    h('p', { class: 'ajuda' }, 'Só os pacotes disponíveis para cada ficheiro são aplicados; os restantes são ignorados com aviso.'));
+  const o = l.otimizador || loteOtimizadorInicial();
+  for (const id of Object.keys(LOTE_PACOTES)) {
+    const chk = h('input', { type: 'checkbox', id: `lote-otim-${id}`, disabled: ocupado });
+    chk.checked = o[id] === true;
+    chk.addEventListener('change', () => {
+      estado.lote.otimizador[id] = chk.checked;
+    });
+    otim.append(h('label', { class: 'lote-check', for: `lote-otim-${id}` }, chk, h('span', {}, LOTE_PACOTES[id])));
+  }
+  sec.append(otim);
+  return sec;
+}
+
+function loteBlocoAcoes() {
+  const l = estado.lote;
+  const ocupado = l.aEnviar || l.aExecutar;
+  const acoes = h('div', { class: 'lote-acoes' });
+  const btn = h('button', { class: 'btn btn-primario btn-grande', type: 'button', id: 'lote-iniciar',
+    disabled: ocupado || !l.ficheiros.length }, ocupado ? (l.aEnviar ? 'A enviar e a preparar…' : 'A preparar o lote…') : 'Iniciar preparação em lote');
+  btn.addEventListener('click', loteEnviarEIniciar);
+  acoes.append(btn);
+  if (l.aExecutar) acoes.append(h('p', { class: 'ajuda', role: 'status' }, l.mensagem || 'A preparar o lote…'));
+  return acoes;
+}
+
+function loteBadgeEstado(estadoItem) {
+  const est = String(estadoItem || 'pendente');
+  const tipo = est === 'concluido' ? 'ok' : (est === 'requer_decisao' ? 'aviso' : (est === 'erro_controlado' ? 'erro' : 'info'));
+  return badge(LOTE_ESTADOS[est] || est, tipo);
+}
+
+function loteBlocoDiagnostico(item) {
+  const dec = item && item.decisao && typeof item.decisao === 'object' ? item.decisao : null;
+  if (!dec) return null;
+  const diag = dec.diagnostico && typeof dec.diagnostico === 'object' ? dec.diagnostico : {};
+  const pecas = Array.isArray(dec.pecas) ? dec.pecas : [];
+  const sec = h('div', { class: 'lote-decisao' },
+    h('h4', {}, 'Diagnóstico da reparação'),
+    h('p', { class: 'lote-decisao-motivo' }, dec.falha_reparacao
+      ? 'A reparação local falhou sem alterar o original. Podes continuar sem reparar as peças em causa.'
+      : 'A reparação automática segura não pode ser aplicada às peças em causa. O plano e o diagnóstico ficaram guardados; podes continuar sem reparar a malha.'));
+  if (pecas.length) {
+    sec.append(h('h5', {}, 'Peças em causa'));
+    const lista = h('ul', { class: 'lote-pecas' });
+    for (const p of pecas) {
+      if (!p || typeof p !== 'object') continue;
+      lista.append(h('li', {},
+        h('strong', { 'data-i18n-ignore': '1' }, String(p.nome || p.objeto || p.id || '—')),
+        p.motivo ? h('span', { class: 'lote-peca-motivo', 'data-i18n-ignore': '1' }, ' — ' + String(p.motivo)) : null));
+    }
+    sec.append(lista);
+  }
+  const comProb = Array.isArray(diag.pecas_com_problemas) ? diag.pecas_com_problemas : [];
+  if (comProb.length) {
+    sec.append(h('p', { class: 'nota' }, 'Problemas detetados: ' + String(comProb.length)));
+    const detalhes = h('details', { class: 'lote-detalhes' }, h('summary', {}, 'Ver diagnóstico por peça'));
+    const ul = h('ul', { class: 'lote-pecas' });
+    for (const p of comProb) {
+      const txt = Array.isArray(p.problemas_texto) && p.problemas_texto.length
+        ? p.problemas_texto.map(String).join('; ')
+        : 'Sem descrição detalhada.';
+      ul.append(h('li', { 'data-i18n-ignore': '1' },
+        String(p.nome || p.objeto || p.id || '—') + ' — ' + txt));
+    }
+    detalhes.append(ul);
+    sec.append(detalhes);
+  }
+  if (dec.operacao) sec.append(h('p', { class: 'nota' }, 'Operação pedida: ' + String(dec.operacao === 'reparar' ? 'reparação simples' : 'reparação seletiva por peça')));
+  const tent = dec.tentativa && typeof dec.tentativa === 'object' ? dec.tentativa : {};
+  if (dec.mensagem) {
+    sec.append(h('details', { class: 'lote-detalhes' }, h('summary', {}, 'Detalhe técnico (opcional)'),
+      h('p', { 'data-i18n-ignore': '1' }, limparMensagem(String(dec.mensagem)))));
+  }
+  const btn = h('button', { class: 'btn btn-primario btn-pequeno', type: 'button', id: `lote-continuar-${String(item.item_id)}`,
+    disabled: Boolean(estado.lote.aRetomar) || estado.lote.aExecutar || estado.lote.aEnviar }, 'Continuar sem reparar');
+  btn.addEventListener('click', () => loteContinuarSemReparar(estado.lote.loteAtual && estado.lote.loteAtual.lote_id, item.item_id));
+  sec.append(h('div', { class: 'lote-decisao-acoes' }, btn));
+  return sec;
+}
+
+function loteAvisos(item, campo, rotulo) {
+  const lista = Array.isArray(item[campo]) ? item[campo] : [];
+  if (!lista.length) return null;
+  const det = h('details', { class: 'lote-detalhes' }, h('summary', {}, rotulo, ' (', String(lista.length), ')'));
+  const ul = h('ul', { class: 'lote-avisos' });
+  for (const a of lista) {
+    if (!a || typeof a !== 'object') continue;
+    const nivel = String(a.nivel || 'aviso');
+    const tipo = nivel === 'erro' ? 'erro' : (nivel === 'info' ? 'info' : 'aviso');
+    const etiqueta = tipo === 'erro' ? 'Erro' : (tipo === 'info' ? 'Info' : 'Aviso');
+    ul.append(h('li', {}, badge(etiqueta, tipo), h('span', { 'data-i18n-ignore': '1' }, ' ' + String(a.mensagem || a.codigo || ''))));
+  }
+  det.append(ul);
+  return det;
+}
+
+function loteCartaoItem(item, loteId) {
+  const est = String(item.estado || 'pendente');
+  const aberto = Boolean(item.pode_abrir === true && item.plano_id);
+  const cartao = h('article', { class: `lote-cartao-item ${LOTE_CLASSES_ESTADO[est] || ''}`, 'aria-labelledby': `lote-cartao-titulo-${item.item_id}` },
+    h('div', { class: 'lote-cartao-cabeca' },
+      h('h4', { id: `lote-cartao-titulo-${item.item_id}`, 'data-i18n-ignore': '1' }, `${Number(item.ordem) || 0}. ${String(item.nome || '—')}`),
+      loteBadgeEstado(est)),
+    h('p', { class: 'lote-cartao-resumo' }, LOTE_RESUMOS[String(item.resumo_codigo || '')] || LOTE_RESUMOS.erro));
+  if (est === 'requer_decisao') {
+    const dec = loteBlocoDiagnostico(item);
+    if (dec) cartao.append(dec);
+  }
+  if (item.erro && typeof item.erro === 'object') {
+    const bloco = h('div', { class: 'lote-erro', role: 'alert' },
+      h('strong', {}, 'Erro controlado'),
+      h('p', { 'data-i18n-ignore': '1' }, String(item.erro.codigo || 'erro')),
+      h('p', { 'data-i18n-ignore': '1' }, limparMensagem(String(item.erro.mensagem || ''))));
+    cartao.append(bloco);
+  }
+  const val = item.validacao && typeof item.validacao === 'object' ? item.validacao : null;
+  if (val) {
+    const metricas = h('div', { class: 'lote-validacao' });
+    const estOk = val.estrutural_ok === true;
+    metricas.append(badge(estOk ? 'Validação estrutural confirmada' : 'Validação estrutural falhou', estOk ? 'ok' : 'erro'));
+    if (val.fatiamento_ok === true) metricas.append(badge('Fatiamento de teste confirmado', 'ok'));
+    else if (val.fatiamento_codigo === 'slicer-ausente') metricas.append(badge('Sem slicer', 'aviso'));
+    else metricas.append(badge('Fatiamento de teste não concluído', 'aviso'));
+    cartao.append(metricas);
+    if (Array.isArray(val.estrutural_erros) && val.estrutural_erros.length) {
+      cartao.append(h('ul', { class: 'lote-erros', 'data-i18n-ignore': '1' }, val.estrutural_erros.map((x) => h('li', {}, limparMensagem(String(x))))));
+    }
+    if (val.fatiamento_codigo === 'slicer-ausente') {
+      cartao.append(h('p', { class: 'ajuda' }, 'O ficheiro novo está preparado e validado estruturalmente, mas sem o slicer não houve fatiamento de teste; o botão de abrir fica bloqueado até uma validação completa.'));
+    } else if (val.fatiamento_mensagem && val.fatiamento_ok !== true) {
+      cartao.append(h('p', { class: 'ajuda', 'data-i18n-ignore': '1' }, limparMensagem(String(val.fatiamento_mensagem))));
+    }
+  }
+  if (item.saida_3mf) {
+    cartao.append(h('p', { class: 'ajuda' }, 'Caminho do ficheiro preparado'),
+      h('p', { class: 'caminho lote-caminho' }, String(item.saida_3mf)));
+  }
+  const av = loteAvisos(item, 'avisos', 'Avisos deste item');
+  if (av) cartao.append(av);
+  const avPlano = loteAvisos(item, 'avisos_plano', 'Avisos do plano');
+  if (avPlano) cartao.append(avPlano);
+  const acoes = h('div', { class: 'lote-cartao-acoes' });
+  if (aberto) {
+    const btn = h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button', id: `lote-abrir-${item.item_id}` }, 'Abrir no slicer');
+    btn.addEventListener('click', () => loteAbrirNoSlicer(loteId, item.plano_id));
+    acoes.append(btn);
+  }
+  if (acoes.childNodes.length) cartao.append(acoes);
+  return cartao;
+}
+
+function loteBlocoResultado() {
+  const l = estado.lote;
+  const lote = l.loteAtual;
+  if (!lote || !lote.lote_id) return null;
+  const res = lote.resumo && typeof lote.resumo === 'object' ? lote.resumo : {};
+  const sec = h('section', { class: 'lote-resultado', id: 'lote-resultado', tabindex: '-1', 'aria-labelledby': 'lote-resultado-titulo' },
+    h('div', { class: 'linha-titulo' },
+      h('h3', { id: 'lote-resultado-titulo' }, 'Resultado do lote'),
+      lote.estado === 'concluido' ? badge('Concluído', 'ok') : (lote.estado === 'cancelado' ? badge('Cancelado', 'info') : badge('Em curso', 'info'))),
+    h('p', { class: 'nota' }, 'Nenhum slicer foi aberto automaticamente. Cada abertura é feita individualmente pelo botão «Abrir no slicer».')
+  );
+  const cfg = lote.configuracao && typeof lote.configuracao === 'object' ? lote.configuracao : {};
+  const origem = cfg.origem === 'predefinicao' ? `Predefinição rápida: ${String(cfg.predefinicao_nome || '')}` : 'Configuração ativa';
+  sec.append(h('p', { class: 'nota' }, origem));
+  const chat = h('div', { class: 'lote-resumo' });
+  for (const par of [['Total de itens', res.total], ['Concluído', res.concluido], ['Requer decisão', res.requer_decisao],
+    ['Erro controlado', res.erro_controlado], ['Pendente', res.pendente], ['Cancelado', res.cancelado]]) {
+    chat.append(h('div', { class: 'lote-resumo-item' }, h('span', { class: 'lote-resumo-rotulo' }, par[0]), h('strong', {}, String(par[1] === undefined ? 0 : par[1]))));
+  }
+  sec.append(chat);
+  const acoes = h('div', { class: 'lote-acoes' });
+  if (lote.estado === 'em_curso' || lote.estado === 'pendente') {
+    const btnCancel = h('button', { class: 'btn btn-perigo btn-pequeno', type: 'button', disabled: l.aCancelar || l.aEnviar }, l.aCancelar ? 'A cancelar…' : 'Cancelar lote');
+    btnCancel.addEventListener('click', () => loteCancelar(lote.lote_id));
+    acoes.append(btnCancel);
+  }
+  if (lote.estado === 'concluido' || lote.estado === 'cancelado') {
+    const btnLimpar = h('button', { class: 'btn btn-fantasma btn-pequeno', type: 'button', disabled: l.aLimpar || l.aExecutar }, l.aLimpar ? 'A limpar…' : 'Limpar registo do lote');
+    btnLimpar.addEventListener('click', () => loteLimparRegisto(lote.lote_id));
+    acoes.append(btnLimpar);
+  }
+  if (acoes.childNodes.length) sec.append(acoes);
+  const itens = Array.isArray(lote.itens) ? lote.itens : [];
+  for (const item of itens) {
+    if (item && item.item_id) sec.append(loteCartaoItem(item, lote.lote_id));
+  }
+  return sec;
+}
+
+function loteBlocoGuardados() {
+  const l = estado.lote;
+  const lista = Array.isArray(l.lotes) ? l.lotes : [];
+  const sec = h('section', { class: 'lote-cartao', 'aria-labelledby': 'lote-guardados-titulo' },
+    h('h3', { id: 'lote-guardados-titulo' }, 'Lotes guardados'));
+  if (l.lotesCarregando && !lista.length) {
+    sec.append(h('p', { class: 'ajuda', role: 'status' }, 'A carregar o lote…'));
+    return sec;
+  }
+  if (l.lotesErro) {
+    sec.append(h('p', { class: 'painel-aviso', role: 'alert', 'data-i18n-ignore': '1' }, String(l.lotesErro)));
+    const btn = h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button' }, 'Tentar de novo');
+    btn.addEventListener('click', loteCarregarGuardados);
+    sec.append(btn);
+    return sec;
+  }
+  if (!lista.length) {
+    sec.append(h('p', { class: 'ajuda' }, 'Sem lotes guardados.'));
+    return sec;
+  }
+  for (const lote of lista) {
+    if (!lote || !lote.lote_id) continue;
+    const res = lote.resumo && typeof lote.resumo === 'object' ? lote.resumo : {};
+    const linha = h('div', { class: 'lote-guardado' },
+      h('div', {},
+        h('strong', {}, `Lote ${String(lote.lote_id).slice(0, 8)}`),
+        h('p', { class: 'nota' }, `${String(lote.criado_em || '')} · ${String(res.total || 0)} itens · ${Number(res.concluido || 0)} concluídos · ${Number(res.requer_decisao || 0)} requerem decisão · ${Number(res.erro_controlado || 0)} erros`)),
+      h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button', id: `lote-guardado-${String(lote.lote_id).slice(0, 8)}` }, 'Abrir'));
+    const btn = linha.querySelector('button');
+    btn.addEventListener('click', () => loteAbrirGuardado(lote.lote_id));
+    sec.append(linha);
+  }
+  return sec;
+}
+
+function renderLote() {
+  const raiz = $('#lote-conteudo');
+  if (!raiz) return;
+  const foco = capturarFoco(raiz);
+  limpar(raiz);
+  const l = estado.lote;
+  const ocupado = l.aEnviar || l.aExecutar;
+  const cab = h('div', { class: 'lote-cabeca' },
+    h('p', { class: 'sobretitulo' }, 'Vários ficheiros, o mesmo cuidado'),
+    h('h2', { class: 'titulo-tela', id: 'lote-titulo' }, 'Preparação em lote'),
+    h('p', { class: 'intro' }, 'Escolhe até 20 ficheiros .3mf, uma configuração e corre a preparação em sequência. Cada item é isolado: um bloqueio ou decisão num ficheiro não para os restantes nem altera os originais.'));
+  const aviso = h('div', { class: 'lote-cabeca-acoes' });
+  const btnCarregar = h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button', disabled: l.lotesCarregando || ocupado, title: 'Lotes guardados' }, 'Lotes guardados');
+  btnCarregar.addEventListener('click', () => {
+    estado.lote.aberto = false;
+    estado.lote.loteAtual = null;
+    estado.lote.mensagem = null;
+    estado.lote.erro = null;
+    renderLote();
+    loteCarregarGuardados();
+    const alvo = $('#lote-guardados');
+    if (alvo && alvo.scrollIntoView) {
+      try { alvo.scrollIntoView({ block: 'nearest' }); } catch (e) { /* opcional */ }
+    }
+  });
+  aviso.append(btnCarregar);
+  cab.append(aviso);
+  raiz.append(cab);
+  if (l.erro) {
+    raiz.append(h('div', { class: 'painel-aviso lote-aviso', role: 'alert' }, String(l.erro)));
+  }
+  if (l.mensagem) {
+    raiz.append(h('p', { class: 'lote-mensagem', role: 'status' }, String(l.mensagem)));
+  }
+  if (!l.aberto || !l.loteAtual) {
+    raiz.append(h('div', { class: 'lote-grelha-inicio' },
+      h('div', { class: 'lote-coluna' }, loteBlocoEscolhaFicheiros(), loteBlocoConfiguracao(), loteBlocoAcoes()),
+      h('div', { class: 'lote-coluna', id: 'lote-guardados' }, loteBlocoGuardados())));
+  } else {
+    const acoes = h('div', { class: 'lote-acoes lote-topo' });
+    const btnNovo = h('button', { class: 'btn btn-secundario btn-pequeno', type: 'button', id: 'lote-novo' }, 'Novo lote');
+    btnNovo.addEventListener('click', () => {
+      if (l.aExecutar) return;
+      estado.lote.aberto = false;
+      estado.lote.loteAtual = null;
+      estado.lote.mensagem = null;
+      estado.lote.erro = null;
+      renderLote();
+    });
+    acoes.append(btnNovo);
+    raiz.append(acoes);
+    const bloco = loteBlocoResultado();
+    if (bloco) raiz.append(bloco);
+  }
+  if (foco) restaurarFoco(foco, '#lote-titulo');
+}
+
+function abrirLote() {
+  estado.lote.aberto = Boolean(estado.lote.loteAtual && estado.lote.loteAtual.lote_id && estado.lote.aberto);
+  mostrarTela('lote');
+  renderLote();
+  if (!estado.lote.lotes.length && !estado.lote.lotesCarregando && !estado.lote.lotesErro) loteCarregarGuardados();
 }
 
 /* ---------- Arranque final ---------- */

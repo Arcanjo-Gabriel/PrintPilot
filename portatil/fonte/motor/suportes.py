@@ -376,7 +376,7 @@ def _corrigir_orientacao(tris):
     return list(tris), False
 
 
-def _medir_orientacao(tris, rot: dict, angulo: float) -> dict:
+def _medir_orientacao(tris, rot: dict, angulo: float, *, incluir_somas: bool = False) -> dict:
     tris, normais_invertidas = _corrigir_orientacao(tris)
     m = rot["matriz"]
     cos_lim = math.cos(math.radians(float(angulo)))
@@ -434,7 +434,7 @@ def _medir_orientacao(tris, rot: dict, angulo: float) -> dict:
                 soma_altura += area * h
     pct = (100.0 * saliencia / total_area) if total_area else 0.0
     altura_media = (soma_altura / saliencia) if saliencia > 0 else 0.0
-    return {
+    saida = {
         "disponivel": True,
         "dimensoes_mm": {"x": round(bmax[0] - bmin[0], 3), "y": round(bmax[1] - bmin[1], 3), "z": round(bmax[2] - bmin[2], 3)},
         "caixa_mm": {"min": [round(v, 3) for v in bmin], "max": [round(v, 3) for v in bmax]},
@@ -450,6 +450,18 @@ def _medir_orientacao(tris, rot: dict, angulo: float) -> dict:
         "normais_invertidas_corrigidas": normais_invertidas,
         "metodo": "geometria: faces viradas para baixo mais horizontais que o ângulo limite, excluindo a mesa; estimativa, não é garantia",
     }
+    if incluir_somas:
+        # Valores sem arredondamento para agregar vários grupos sem acumular
+        # erro de arredondamento. É uma chave interna; não vai para a API.
+        saida["somas_exatas"] = {
+            "area_total_mm2": total_area,
+            "area_saliencia_mm2": saliencia,
+            "area_contacto_mesa_mm2": contacto,
+            "area_virada_para_baixo_mm2": frente_baixo,
+            "volume_suporte_mm3": vol_sup,
+            "soma_altura": soma_altura,
+        }
+    return saida
 
 
 def _cabe(dims: dict, volume: dict) -> tuple[bool, list[dict]]:
@@ -561,7 +573,7 @@ def _sugerir_corte(dims: dict, volume: dict, med: dict, tris, rot: dict, angulo:
     return None
 
 
-def _medir_grupos_3mf(caminho: str | Path, volume: dict, angulo: float):
+def _medir_grupos_3mf(caminho: str | Path, volume: dict, angulo: float, tris=None):
     """Avalia cada tabuleiro/objeto de um 3MF face à mesa escolhida.
 
     Mede a caixa de cada grupo (medição rápida, sem somar grupos distantes);
@@ -579,24 +591,95 @@ def _medir_grupos_3mf(caminho: str | Path, volume: dict, angulo: float):
     info = geo.get("grupos") if isinstance(geo.get("grupos"), dict) else None
     if not info or not isinstance(info.get("grupos"), list) or not info["grupos"]:
         return None
+    tris_por_grupo = geo.get("grupos_triangulos") if isinstance(geo.get("grupos_triangulos"), dict) else {}
+    ident = _rotacoes()[0]
+    medidas_por_grupo = {}
+    somas = {"area_total_mm2": 0.0, "area_saliencia_mm2": 0.0, "area_contacto_mesa_mm2": 0.0,
+             "area_virada_para_baixo_mm2": 0.0, "volume_suporte_mm3": 0.0, "soma_altura": 0.0}
+    normais_invertidas = False
+    completos = bool(tris_por_grupo)
     saida = []
     for g in info["grupos"]:
         dims = g.get("dimensoes_mm") or []
         if len(dims) < 3:
+            completos = False
             continue
         dims_dict = {"x": float(dims[0]), "y": float(dims[1]), "z": float(dims[2])}
         cabe, excessos = _cabe(dims_dict, volume) if volume.get("disponivel") else (None, [])
-        saida.append({
+        tris_g = tris_por_grupo.get(g.get("id"))
+        med = None
+        if tris_g:
+            med = _medir_orientacao(tris_g, ident, angulo, incluir_somas=True)
+        if not isinstance(med, dict) or not med.get("disponivel"):
+            completos = False
+        else:
+            exatas = med.get("somas_exatas") or {}
+            for k in somas:
+                somas[k] += float(exatas.get(k) or 0.0)
+            normais_invertidas = normais_invertidas or bool(med.get("normais_invertidas_corrigidas"))
+            medidas_por_grupo[g.get("id")] = {k: v for k, v in med.items() if k != "somas_exatas"}
+        item = {
             "id": g.get("id"), "tipo": g.get("tipo"), "nome": g.get("nome"),
             "objetos": g.get("objetos") or [],
             "dimensoes_mm": dims_dict, "caixa_mm": g.get("caixa_mm"),
             "triangulos": g.get("triangulos"), "cabe": cabe, "eixos_excedidos": excessos,
-        })
+        }
+        if g.get("id") in medidas_por_grupo:
+            item["medicoes"] = medidas_por_grupo[g.get("id")]
+        saida.append(item)
     if not saida:
         return None
     maior = max(saida, key=lambda x: (x["dimensoes_mm"]["x"] * x["dimensoes_mm"]["y"] * x["dimensoes_mm"]["z"], x.get("triangulos") or 0))
+    agregadas = None
+    motivo_medicoes = None
+    if completos and saida:
+        area_total = somas["area_total_mm2"]
+        saliencia = somas["area_saliencia_mm2"]
+        contacto = somas["area_contacto_mesa_mm2"]
+        vol_sup = somas["volume_suporte_mm3"]
+        pct = (100.0 * saliencia / area_total) if area_total else 0.0
+        altura = (somas["soma_altura"] / saliencia) if saliencia > 0 else 0.0
+        agregadas = {
+            "disponivel": True,
+            "metodo": ("geometria por grupo: soma das áreas e volumes de todos os tabuleiros/objetos, "
+                       "na orientação atual; estimativa, não é garantia"),
+            "dimensoes_mm": maior["dimensoes_mm"], "caixa_mm": maior.get("caixa_mm"),
+            "volume_mm3": round(sum(float(m.get("volume_mm3") or 0.0) for m in medidas_por_grupo.values()), 2),
+            "area_total_mm2": round(area_total, 2),
+            "area_contacto_mesa_mm2": round(contacto, 2),
+            "area_virada_para_baixo_mm2": round(somas["area_virada_para_baixo_mm2"], 2),
+            "area_saliencia_mm2": round(saliencia, 2),
+            "percentagem_saliencia": round(pct, 2),
+            "area_contacto_suporte_estimada_mm2": round(saliencia, 2),
+            "altura_media_suporte_mm": round(altura, 2),
+            "volume_suporte_estimado_cm3": round(vol_sup / 1000.0, 2),
+            "angulo_limite_graus": float(angulo),
+            "normais_invertidas_corrigidas": normais_invertidas,
+            "grupos_medidos": len(medidas_por_grupo),
+        }
+    elif tris:
+        # Acima do limite da análise detalhada por grupo (ou sem triângulos
+        # por grupo), mas com a malha expandida ainda disponível: mede todos
+        # os triângulos reais uma vez, na orientação atual. Não se inventam
+        # valores; se a malha não tiver triângulos, fica null com motivo.
+        med_total = _medir_orientacao(tris, ident, angulo, incluir_somas=True)
+        if med_total.get("disponivel"):
+            agregadas = {k: v for k, v in med_total.items() if k != "somas_exatas"}
+            agregadas["dimensoes_mm"] = maior["dimensoes_mm"]
+            agregadas["caixa_mm"] = maior.get("caixa_mm")
+            agregadas["metodo"] = ("geometria: todos os triângulos expandidos dos grupos, "
+                                   "na orientação atual; estimativa, não é garantia")
+            agregadas["grupos_medidos"] = None
+        else:
+            motivo_medicoes = ("As métricas de saliência/contacto/suporte não foram calculadas: "
+                               "a malha não tem triângulos utilizáveis.")
+    if agregadas is None:
+        if motivo_medicoes is None:
+            motivo_medicoes = ("As métricas de saliência/contacto/suporte não foram calculadas: "
+                               "a geometria detalhada por grupo não está disponível (limite de triângulos ou malhas ilegíveis).")
     return {"tipo": info.get("tipo"), "quantidade": len(saida), "grupos": saida, "maior": maior,
-            "avisos": list(geo.get("avisos") or [])}
+            "avisos": list(geo.get("avisos") or []),
+            "medicoes_agregadas": agregadas, "medicoes_motivo": motivo_medicoes}
 
 
 def divisao_disponivel_para(caminho: str | Path) -> tuple[bool, str | None]:
@@ -645,7 +728,7 @@ def diagnosticar_suportes(caminho: str, bico: str = "0.4", objetivo: str = "func
     # distância entre grupos distantes como se fosse uma peça única.
     grupos_info = None
     if tipo == "3mf":
-        grupos_info = _medir_grupos_3mf(path, volume, angulo)
+        grupos_info = _medir_grupos_3mf(path, volume, angulo, tris)
     multi_grupo = bool(grupos_info and grupos_info.get("quantidade", 0) > 1)
     if multi_grupo:
         grupos = grupos_info["grupos"]
@@ -660,7 +743,22 @@ def diagnosticar_suportes(caminho: str, bico: str = "0.4", objetivo: str = "func
             "multi_grupo": True,
             "percentagem_saliencia": None, "area_saliencia_mm2": None,
             "volume_suporte_estimado_cm3": None, "area_contacto_mesa_mm2": None,
+            "area_contacto_suporte_estimada_mm2": None, "altura_media_suporte_mm": None,
+            "area_total_mm2": None, "volume_mm3": None,
         }
+        agregadas = grupos_info.get("medicoes_agregadas") if isinstance(grupos_info, dict) else None
+        if isinstance(agregadas, dict) and agregadas.get("disponivel"):
+            for campo in ("metodo", "area_total_mm2", "volume_mm3", "area_contacto_mesa_mm2",
+                          "area_virada_para_baixo_mm2", "area_saliencia_mm2", "percentagem_saliencia",
+                          "area_contacto_suporte_estimada_mm2", "altura_media_suporte_mm",
+                          "volume_suporte_estimado_cm3", "angulo_limite_graus",
+                          "normais_invertidas_corrigidas"):
+                if campo in agregadas:
+                    med[campo] = agregadas[campo]
+            med["medicoes_agregadas"] = True
+        else:
+            med["medicoes_motivo"] = (grupos_info.get("medicoes_motivo") if isinstance(grupos_info, dict) else None) or (
+                "As métricas de saliência/contacto/suporte não foram calculadas: a geometria detalhada por grupo não está disponível.")
         cabe_atual = all(g.get("cabe") is True for g in grupos) if volume.get("disponivel") else None
         cabe_alguma = cabe_atual
         # O grupo que excede (se algum) é o que interessa para a recomendação.
@@ -677,9 +775,10 @@ def diagnosticar_suportes(caminho: str, bico: str = "0.4", objetivo: str = "func
         melhor = None
         alternativas = []
         alternativa_util = None
-        pct = 0.0
-        normais_invertidas = False
-        suporte_excessivo = False
+        pct = float(med.get("percentagem_saliencia") or 0.0)
+        normais_invertidas = bool(med.get("normais_invertidas_corrigidas"))
+        area_sal = float(med.get("area_saliencia_mm2") or 0.0)
+        suporte_excessivo = bool(pct >= 8.0 or (area_sal >= 800.0 and pct >= 4.0))
         motivos: list[str] = []
         acoes: list[dict] = []
         corte = None
